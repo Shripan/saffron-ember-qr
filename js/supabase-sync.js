@@ -560,6 +560,14 @@
     return data.publicUrl;
   }
 
+  async function resetStaffPassword(email) {
+    if (!supabase) throw new Error('Connect Supabase first.');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: window.location.origin + window.location.pathname + '#/login'
+    });
+    if (error) throw error;
+  }
+
   global.CloudSync = {
     init,
     getStatus: () => ({ ...status }),
@@ -569,6 +577,7 @@
     uploadDishImage,
     signInStaff,
     registerStaffAccount,
+    resetStaffPassword,
     signOutStaff,
     seedToCloud,
     saveConfigAndReload,
