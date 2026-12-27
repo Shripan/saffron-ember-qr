@@ -327,8 +327,10 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const actionsEl = document.querySelector('.topbar-actions');
     const existingGuestCart = document.getElementById('guest-cart-pill');
     const existingGuestTable = document.getElementById('guest-table-pill');
+    const existingGuestSettings = document.getElementById('guest-settings-btn');
     if (existingGuestCart) existingGuestCart.remove();
     if (existingGuestTable) existingGuestTable.remove();
+    if (existingGuestSettings) existingGuestSettings.remove();
 
     if (isGuest) {
       navEl.style.display = 'none';
@@ -338,7 +340,10 @@ on conflict (user_id) do update set role = 'admin';</textarea>
           `<span id="guest-table-pill" class="header-table-badge">📍 ${Store.esc(activeTable.name)}${route.scanned ? ` · ${Store.esc(activeTable.code)}` : ''}</span>
            <button type="button" id="guest-cart-pill" class="header-cart-btn">
              🛒 <span>${cartCount > 0 ? `Order (${cartCount})` : 'Tray'}</span>
-           </button>`
+           </button>
+           <a href="#/admin" id="guest-settings-btn" class="header-settings-btn" title="Open Settings, Menu & Table QR Studio">
+             <span aria-hidden="true">⚙️</span><span>Settings</span>
+           </a>`
         );
         actionsEl.querySelector('#guest-cart-pill').addEventListener('click', () => {
           CustomerView.openCart();
