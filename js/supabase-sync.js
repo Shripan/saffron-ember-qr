@@ -72,6 +72,7 @@
     currency: r.currency,
     taxRate: Number(r.tax_rate),
     serviceCharge: Number(r.service_charge),
+    parcelCharge: r.parcel_charge != null ? Number(r.parcel_charge) : 20,
     baseUrl: r.base_url,
     accent: r.accent
   });
@@ -385,6 +386,7 @@
         currency: String(settings.currency || '₹'),
         tax_rate: Number(settings.taxRate || 0),
         service_charge: Number(settings.serviceCharge || 0),
+        parcel_charge: Number(settings.parcelCharge ?? 20),
         base_url: String(settings.baseUrl || ''),
         accent: String(settings.accent || '#c84b31')
       });
