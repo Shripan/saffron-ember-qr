@@ -546,12 +546,27 @@
     window.location.reload();
   }
 
+  async function uploadDishImage(blob, dishId) {
+    if (!supabase || !status.staff) {
+      throw new Error('Sign in as Staff or Admin to upload dish photos.');
+    }
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `dishes/${dishId || 'dish'}-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage
+      .from('restaurant-dishes')
+      .upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
+    if (error) throw error;
+    const { data } = supabase.storage.from('restaurant-dishes').getPublicUrl(path);
+    return data.publicUrl;
+  }
+
   global.CloudSync = {
     init,
     getStatus: () => ({ ...status }),
     getActiveConfig,
     onStatus: (fn) => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     fetchPublicTable,
+    uploadDishImage,
     signInStaff,
     registerStaffAccount,
     signOutStaff,
