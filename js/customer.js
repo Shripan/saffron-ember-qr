@@ -11,7 +11,9 @@
     cartOpen: false,
     billOpen: false,
     customItemId: null,
-    selectedTipPct: 10
+    selectedTipPct: 10,
+    _publicTables: {},
+    _publicFetching: {}
   };
 
   const STATUS_META = {
@@ -51,27 +53,63 @@
   function renderCustomer(container, ctx) {
     const state = Store.getState();
     const { tableCode, sig, scanned } = ctx;
+    const normCode = String(tableCode || '').trim().toUpperCase();
     const cloudStatus = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local' };
     const isCloudDiner = cloudStatus.mode === 'cloud' && !cloudStatus.staff;
-    let table = Store.getTableByCode(tableCode);
+    let table = Store.getTableByCode(normCode);
 
-    // If anonymous diner on Cloud mode, look up publicTables/{code} so tokens stay private
-    if (isCloudDiner && !ui._publicLoading && (!ui._publicTable || ui._publicTable.code !== String(tableCode || '').toUpperCase())) {
-      ui._publicLoading = true;
-      global.CloudSync.fetchPublicTable(tableCode).then((pub) => {
-        ui._publicLoading = false;
-        ui._publicTable = pub;
-        if (pub) renderCustomer(container, ctx);
-      });
+    // On Supabase diner mode (or for newly added tables not in local cache), look up public RPC
+    if (cloudStatus.mode === 'cloud' && normCode && !ui._publicTables[normCode] && !ui._publicFetching[normCode]) {
+      ui._publicFetching[normCode] = true;
+      global.CloudSync.fetchPublicTable(normCode).then((pub) => {
+        ui._publicFetching[normCode] = false;
+        if (pub) {
+          ui._publicTables[normCode] = pub;
+          if (global.App && global.App.render) global.App.render();
+        }
+      }).catch(() => { ui._publicFetching[normCode] = false; });
     }
-    if (isCloudDiner && ui._publicTable && ui._publicTable.code === String(tableCode || '').toUpperCase()) {
-      table = { ...ui._publicTable, id: ui._publicTable.tableId };
+
+    if (ui._publicTables[normCode]) {
+      const pub = ui._publicTables[normCode];
+      table = {
+        ...(table || {}),
+        ...pub,
+        id: pub.tableId || pub.id,
+        tableId: pub.tableId || pub.id,
+        token: table?.token || sig || ''
+      };
     }
+
+    // Never flash Table 1 when a specific table QR was scanned — show loading or exact code placeholder
+    if (!table && normCode && scanned) {
+      if (ui._publicFetching[normCode]) {
+        container.innerHTML = `<div class="empty-state" style="margin-top:40px;"><h2 style="font-family:var(--font-display);margin:0 0 8px;">Opening menu for ${Store.esc(normCode)}…</h2><p class="muted">Connecting to ${Store.esc(state.settings.restaurantName)}.</p></div>`;
+        return;
+      }
+      table = {
+        id: normCode.toLowerCase(),
+        tableId: normCode.toLowerCase(),
+        code: normCode,
+        name: `Table ${normCode.replace(/^T-?0*/i, '') || normCode}`,
+        zone: 'Dine-In',
+        seats: 4,
+        token: sig || ''
+      };
+    }
+
     if (!table) table = state.tables[0];
 
     if (!table) {
       container.innerHTML = `<div class="empty-state"><h2>No tables configured yet</h2><p>Head to the Tables &amp; QR Studio tab to create your first table QR code.</p></div>`;
       return;
+    }
+
+    // Keep scanned table badge & token synced cleanly in header/session
+    if (scanned && normCode) {
+      try {
+        sessionStorage.setItem('tableqr_active_scan', JSON.stringify({ tableCode: normCode, sig: sig || '' }));
+      } catch (_) {}
     }
 
     const activeSig = sig || table.token || '';
@@ -180,7 +218,16 @@
       : '';
 
     const pickerBar = scanned
-      ? ''
+      ? `<div class="scanned-table-bar">
+          <div class="flex items-center gap-2 wrap">
+            <span class="badge badge-sage">✓ QR Connected</span>
+            <div>
+              <div class="scanned-table-num">Ordering for ${Store.esc(table.name)} <span class="mono xs muted" style="font-weight:600;">(${Store.esc(table.code)})</span></div>
+              <div class="xs" style="color:var(--sage);">${Store.esc(table.zone)} · Every dish you add goes straight to ${Store.esc(table.name)}</div>
+            </div>
+          </div>
+          <span class="badge badge-dark">${Store.esc(table.code)}</span>
+        </div>`
       : `<div class="table-picker-bar">
           <div class="flex items-center gap-2 wrap">
             <span class="badge badge-accent">Dine-In</span>
@@ -710,6 +757,7 @@
 
   global.CustomerView = {
     render: renderCustomer,
+    getCachedTable: (code) => ui._publicTables[String(code || '').trim().toUpperCase()] || null,
     openCart() {
       ui.cartOpen = true;
       App.render();
