@@ -278,11 +278,7 @@
           <strong style="color:var(--ink);font-family:var(--font-display);">${Store.esc(state.settings.restaurantName)}</strong>
           <span class="muted"> · Open daily 11:30 AM – 11:00 PM · Dine-In Table Ordering</span>
         </div>
-        <div class="footer-links">
-          <a href="#/tables" class="footer-staff-link">Table QR Studio</a>
-          <a href="#/kitchen" class="footer-staff-link">Kitchen Board</a>
-          <a href="#/admin" class="footer-staff-link">Staff Settings</a>
-        </div>
+        <div class="xs muted">Powered by TableQR</div>
       </footer>`;
 
     container.innerHTML = `
