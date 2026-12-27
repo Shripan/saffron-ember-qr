@@ -1,13 +1,56 @@
 /**
- * TableQR — Menu Manager, Analytics & Restaurant Settings
+ * TableQR — Menu Manager, Dish Photo Upload, Analytics & Restaurant Settings
  */
 (function (global) {
   'use strict';
 
   const ui = {
     editingId: null,
-    addOpen: false
+    addOpen: false,
+    draftPhotoDataUrl: null,
+    draftPhotoBlob: null,
+    draftPhotoRemoved: false
   };
+
+  function resetPhotoDraft() {
+    ui.draftPhotoDataUrl = null;
+    ui.draftPhotoBlob = null;
+    ui.draftPhotoRemoved = false;
+  }
+
+  // Resize/compress camera photos in-browser so uploads are fast and crisp (max 800x800)
+  function compressImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read the selected image file.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Selected file is not a valid image.'));
+        img.onload = () => {
+          const maxDim = 800;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const scale = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          const mime = 'image/jpeg';
+          const dataUrl = canvas.toDataURL(mime, 0.84);
+          canvas.toBlob((blob) => {
+            if (!blob) return reject(new Error('Image compression failed.'));
+            resolve({ dataUrl, blob });
+          }, mime, 0.84);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
 
   function renderAdmin(container) {
     const state = Store.getState();
@@ -132,6 +175,13 @@
 
   function renderDishModal(state) {
     const item = ui.editingId ? state.menu.find((m) => m.id === ui.editingId) : null;
+    const activePreviewImg = ui.draftPhotoRemoved
+      ? ''
+      : (ui.draftPhotoDataUrl || item?.image || '');
+    const previewMarkup = activePreviewImg
+      ? `<img src="${Store.esc(activePreviewImg)}" alt="Dish preview" />`
+      : (global.DishArt && item ? global.DishArt.render({ ...item, image: '' }) : `<span style="font-size:2rem;">${Store.esc(item?.emoji || '🍽️')}</span>`);
+
     return `
       <div class="overlay" data-a-overlay="dish">
         <div class="modal">
@@ -141,6 +191,24 @@
           </div>
           <form id="dish-form">
             <div class="modal-body form-grid">
+              <div class="field" style="grid-column:1/-1;">
+                <label>Dish Photo</label>
+                <div class="dish-photo-picker">
+                  <div class="dish-photo-preview" id="dish-photo-preview">${previewMarkup}</div>
+                  <div class="flex-col gap-2" style="flex:1;min-width:190px;">
+                    <div class="flex gap-2 wrap">
+                      <label class="btn btn-dark btn-sm" style="cursor:pointer;text-transform:none;margin:0;">
+                        📷 Upload Photo
+                        <input id="dish-photo-file" type="file" accept="image/*" style="display:none;" />
+                      </label>
+                      ${activePreviewImg ? `<button type="button" class="btn btn-ghost btn-sm" id="dish-photo-remove" style="color:var(--danger);">Remove Photo</button>` : ''}
+                    </div>
+                    <input class="input" id="dish-photo-url" name="imageUrl" type="url" placeholder="Or paste image URL (https://...)" value="${Store.esc((!ui.draftPhotoRemoved && !ui.draftPhotoDataUrl && item?.image && item.image.startsWith('http')) ? item.image : '')}" style="padding:7px 10px;font-size:0.82rem;" />
+                    <div class="xs muted">Uploaded photos are resized &amp; saved directly to Supabase Storage so every customer phone sees them fast.</div>
+                  </div>
+                </div>
+              </div>
+
               <div class="field" style="grid-column:1/-1;">
                 <label>Dish Name</label>
                 <input class="input" name="name" value="${Store.esc(item?.name || '')}" required placeholder="e.g., Smoked Paneer Tikka" />
@@ -165,7 +233,7 @@
                 <input class="input" name="prepTime" value="${Store.esc(item?.prepTime || '15 min')}" />
               </div>
               <div class="field">
-                <label>Emoji Icon</label>
+                <label>Emoji Fallback</label>
                 <input class="input" name="emoji" value="${Store.esc(item?.emoji || '🍽️')}" />
               </div>
               <div class="field" style="grid-column:1/-1;">
@@ -186,7 +254,7 @@
             </div>
             <div class="modal-foot">
               <button type="button" class="btn btn-outline" data-a-act="close">Cancel</button>
-              <button type="submit" class="btn btn-primary">${item ? 'Save Dish' : 'Add to Menu'}</button>
+              <button type="submit" class="btn btn-primary" id="dish-save-btn">${item ? 'Save Dish' : 'Add to Menu'}</button>
             </div>
           </form>
         </div>
@@ -205,16 +273,16 @@
 
     container.querySelectorAll('[data-a-overlay]').forEach((ov) =>
       ov.addEventListener('click', (e) => {
-        if (e.target === ov) { ui.addOpen = false; ui.editingId = null; rerender(); }
+        if (e.target === ov) { ui.addOpen = false; ui.editingId = null; resetPhotoDraft(); rerender(); }
       })
     );
 
     container.querySelectorAll('[data-a-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = btn.dataset.aAct;
-        if (act === 'open-add') { ui.addOpen = true; ui.editingId = null; rerender(); }
-        else if (act === 'edit') { ui.editingId = btn.dataset.id; ui.addOpen = false; rerender(); }
-        else if (act === 'close') { ui.addOpen = false; ui.editingId = null; rerender(); }
+        if (act === 'open-add') { ui.addOpen = true; ui.editingId = null; resetPhotoDraft(); rerender(); }
+        else if (act === 'edit') { ui.editingId = btn.dataset.id; ui.addOpen = false; resetPhotoDraft(); rerender(); }
+        else if (act === 'close') { ui.addOpen = false; ui.editingId = null; resetPhotoDraft(); rerender(); }
         else if (act === 'del') {
           Store.deleteMenuItem(btn.dataset.id);
           App.toast('Dish removed from menu');
@@ -226,6 +294,52 @@
         }
       });
     });
+
+    // Dish photo upload / preview / remove
+    const fileInput = container.querySelector('#dish-photo-file');
+    if (fileInput) {
+      fileInput.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const { dataUrl, blob } = await compressImageFile(file);
+          ui.draftPhotoDataUrl = dataUrl;
+          ui.draftPhotoBlob = blob;
+          ui.draftPhotoRemoved = false;
+          const prev = container.querySelector('#dish-photo-preview');
+          if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="Dish preview" />`;
+          const urlInp = container.querySelector('#dish-photo-url');
+          if (urlInp) urlInp.value = '';
+          App.toast('Photo ready! Click Save / Add Dish to publish.', 'sage');
+        } catch (err) {
+          App.toast(err.message, 'accent');
+        }
+      });
+    }
+
+    const urlInput = container.querySelector('#dish-photo-url');
+    if (urlInput) {
+      urlInput.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (val && /^https?:\/\//i.test(val)) {
+          ui.draftPhotoBlob = null;
+          ui.draftPhotoDataUrl = null;
+          ui.draftPhotoRemoved = false;
+          const prev = container.querySelector('#dish-photo-preview');
+          if (prev) prev.innerHTML = `<img src="${Store.esc(val)}" alt="Dish preview" />`;
+        }
+      });
+    }
+
+    const rmPhoto = container.querySelector('#dish-photo-remove');
+    if (rmPhoto) {
+      rmPhoto.addEventListener('click', () => {
+        ui.draftPhotoBlob = null;
+        ui.draftPhotoDataUrl = null;
+        ui.draftPhotoRemoved = true;
+        rerender();
+      });
+    }
 
     const settingsForm = container.querySelector('#settings-form');
     if (settingsForm) {
@@ -245,30 +359,56 @@
 
     const dishForm = container.querySelector('#dish-form');
     if (dishForm) {
-      dishForm.addEventListener('submit', (e) => {
+      dishForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const saveBtn = dishForm.querySelector('#dish-save-btn');
         const fd = new FormData(dishForm);
-        const payload = {
-          name: String(fd.get('name') || '').trim(),
-          category: String(fd.get('category') || 'Mains').trim(),
-          price: Number(fd.get('price') || 0),
-          prepTime: String(fd.get('prepTime') || '15 min').trim(),
-          emoji: String(fd.get('emoji') || '🍽️').trim(),
-          description: String(fd.get('description') || '').trim(),
-          veg: fd.get('veg') === 'on',
-          spicy: fd.get('spicy') === 'on',
-          chefPick: fd.get('chefPick') === 'on'
-        };
-        if (ui.editingId) {
-          Store.updateMenuItem(ui.editingId, payload);
-          App.toast('Dish updated', 'sage');
-        } else {
-          Store.addMenuItem(payload);
-          App.toast('New dish added to live menu!', 'sage');
+        const existing = ui.editingId ? Store.getState().menu.find((m) => m.id === ui.editingId) : null;
+        const dishId = ui.editingId || Store.uid('m');
+        let finalImage = ui.draftPhotoRemoved
+          ? ''
+          : (String(fd.get('imageUrl') || '').trim() || existing?.image || '');
+
+        try {
+          if (ui.draftPhotoBlob) {
+            const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local' };
+            if (cs.mode === 'cloud' && cs.staff && global.CloudSync.uploadDishImage) {
+              if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Uploading photo…'; }
+              finalImage = await global.CloudSync.uploadDishImage(ui.draftPhotoBlob, dishId);
+            } else {
+              finalImage = ui.draftPhotoDataUrl || '';
+            }
+          }
+
+          const payload = {
+            name: String(fd.get('name') || '').trim(),
+            category: String(fd.get('category') || 'Mains').trim(),
+            price: Number(fd.get('price') || 0),
+            prepTime: String(fd.get('prepTime') || '15 min').trim(),
+            emoji: String(fd.get('emoji') || '🍽️').trim(),
+            description: String(fd.get('description') || '').trim(),
+            image: finalImage,
+            veg: fd.get('veg') === 'on',
+            spicy: fd.get('spicy') === 'on',
+            chefPick: fd.get('chefPick') === 'on'
+          };
+
+          if (ui.editingId) {
+            Store.updateMenuItem(ui.editingId, payload);
+            App.toast('Dish updated!', 'sage');
+          } else {
+            Store.addMenuItem({ id: dishId, ...payload });
+            App.toast('New dish added to live menu!', 'sage');
+          }
+
+          ui.addOpen = false;
+          ui.editingId = null;
+          resetPhotoDraft();
+          rerender();
+        } catch (err) {
+          App.toast(err?.message || 'Failed to save dish photo', 'accent');
+          if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = existing ? 'Save Dish' : 'Add to Menu'; }
         }
-        ui.addOpen = false;
-        ui.editingId = null;
-        rerender();
       });
     }
   }
