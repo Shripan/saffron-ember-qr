@@ -72,6 +72,18 @@
         </td>
         <td><span class="badge badge-neutral">${Store.esc(item.category)}</span></td>
         <td class="fw-700">${Store.formatMoney(item.price)}</td>
+        <td>
+          <div class="flex items-center gap-2" style="min-width:142px;">
+            <label class="switch" title="Enable / Disable Half Dish option">
+              <input type="checkbox" data-a-half="${Store.esc(item.id)}" ${item.halfAvailable ? 'checked' : ''} />
+              <span class="slider"></span>
+            </label>
+            ${item.halfAvailable
+              ? `<input class="input" type="number" step="1" min="0" data-a-half-price="${Store.esc(item.id)}" value="${item.halfPrice ?? Math.round(Number(item.price || 0) * 0.6)}" placeholder="Half" aria-label="Half dish price for ${Store.esc(item.name)}" style="width:82px;padding:5px 8px;font-size:0.82rem;" />`
+              : `<span class="xs muted">Off</span>`
+            }
+          </div>
+        </td>
         <td class="muted small">${Store.esc(item.prepTime || '12 min')}</td>
         <td>
           <label class="switch" title="Toggle In Stock / Sold Out">
@@ -162,6 +174,7 @@
               <th>Dish</th>
               <th>Category</th>
               <th>Price</th>
+              <th>Half Dish (${Store.esc(state.settings.currency)})</th>
               <th>Prep</th>
               <th>In Stock</th>
               <th style="text-align:right;">Actions</th>
@@ -229,8 +242,17 @@
                 </datalist>
               </div>
               <div class="field">
-                <label>Price (${Store.esc(state.settings.currency)})</label>
+                <label>Full Price (${Store.esc(state.settings.currency)})</label>
                 <input class="input" type="number" step="0.01" min="0" name="price" value="${item?.price ?? 350}" required />
+              </div>
+              <div class="field">
+                <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span>Half Dish Price (${Store.esc(state.settings.currency)})</span>
+                  <span style="display:inline-flex;align-items:center;gap:5px;text-transform:none;font-weight:600;">
+                    <input type="checkbox" id="dish-half-toggle" name="halfAvailable" ${item?.halfAvailable ? 'checked' : ''} /> Enable
+                  </span>
+                </label>
+                <input class="input" id="dish-half-price" type="number" step="0.01" min="0" name="halfPrice" value="${item?.halfPrice ?? ''}" placeholder="e.g., 210" ${item?.halfAvailable ? '' : 'disabled'} />
               </div>
               <div class="field">
                 <label>Prep Time</label>
@@ -272,6 +294,28 @@
       chk.addEventListener('change', () => {
         Store.updateMenuItem(chk.dataset.aStock, { available: chk.checked });
         App.toast(chk.checked ? 'Dish marked In Stock' : 'Dish marked Sold Out');
+      });
+    });
+
+    container.querySelectorAll('[data-a-half]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const id = chk.dataset.aHalf;
+        const item = Store.getState().menu.find((m) => m.id === id);
+        if (!item) return;
+        const halfPrice = chk.checked
+          ? (item.halfPrice != null ? item.halfPrice : Math.round(Number(item.price || 0) * 0.6))
+          : item.halfPrice;
+        Store.updateMenuItem(id, { halfAvailable: chk.checked, halfPrice });
+        App.toast(chk.checked ? `Half Dish enabled for ${item.name} (${Store.formatMoney(halfPrice)})` : `Half Dish disabled for ${item.name}`);
+      });
+    });
+
+    container.querySelectorAll('[data-a-half-price]').forEach((inp) => {
+      inp.addEventListener('change', () => {
+        const id = inp.dataset.aHalfPrice;
+        const val = Math.max(0, Number(inp.value || 0));
+        Store.updateMenuItem(id, { halfAvailable: true, halfPrice: val });
+        App.toast(`Half dish price updated to ${Store.formatMoney(val)}`, 'sage');
       });
     });
 
@@ -364,6 +408,18 @@
 
     const dishForm = container.querySelector('#dish-form');
     if (dishForm) {
+      const halfChk = dishForm.querySelector('#dish-half-toggle');
+      const halfInp = dishForm.querySelector('#dish-half-price');
+      if (halfChk && halfInp) {
+        halfChk.addEventListener('change', () => {
+          halfInp.disabled = !halfChk.checked;
+          if (halfChk.checked && !halfInp.value) {
+            const fullVal = Number(dishForm.querySelector('input[name="price"]')?.value || 0);
+            if (fullVal > 0) halfInp.value = Math.round(fullVal * 0.6);
+          }
+        });
+      }
+
       dishForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const saveBtn = dishForm.querySelector('#dish-save-btn');
@@ -385,10 +441,19 @@
             }
           }
 
+          const halfAvailable = fd.get('halfAvailable') === 'on';
+          const rawHalf = String(fd.get('halfPrice') || '').trim();
+          const fullPrice = Number(fd.get('price') || 0);
+          const halfPrice = halfAvailable
+            ? (rawHalf !== '' ? Math.max(0, Number(rawHalf)) : Math.round(fullPrice * 0.6))
+            : (rawHalf !== '' ? Math.max(0, Number(rawHalf)) : null);
+
           const payload = {
             name: String(fd.get('name') || '').trim(),
             category: String(fd.get('category') || 'Mains').trim(),
-            price: Number(fd.get('price') || 0),
+            price: fullPrice,
+            halfAvailable,
+            halfPrice,
             prepTime: String(fd.get('prepTime') || '15 min').trim(),
             emoji: String(fd.get('emoji') || '🍽️').trim(),
             description: String(fd.get('description') || '').trim(),
