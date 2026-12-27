@@ -1,0 +1,562 @@
+/**
+ * TableQR — Supabase (PostgreSQL + Auth + Realtime) Sync Adapter
+ * Uses official @supabase/supabase-js v2 via jsDelivr CDN (zero build step).
+ * Gracefully falls back to Local Demo Mode whenever no Supabase credentials are set.
+ */
+(function (global) {
+  'use strict';
+
+  const CONFIG_STORAGE_KEY = 'tableqr_supabase_config_v1';
+  const CDN_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+  const status = {
+    provider: 'supabase',
+    mode: 'local', // 'local' | 'connecting' | 'cloud' | 'error'
+    error: '',
+    projectId: '',
+    user: null,         // { uid, email, isAnonymous }
+    staff: null,        // { uid, email, role, displayName } | null
+    staffMissing: false,
+    hasMenuData: true,
+    hasTableData: true
+  };
+
+  let supabase = null;
+  let realtimeChannels = [];
+  let publicTableCache = {};
+  let initialOrdersLoaded = false;
+  let initialAlertsLoaded = false;
+
+  const statusListeners = new Set();
+  function emitStatus() {
+    for (const fn of statusListeners) {
+      try { fn({ ...status }); } catch (_) {}
+    }
+  }
+
+  function hasValidConfig(cfg) {
+    return Boolean(cfg && cfg.url && cfg.anonKey && /^https?:\/\//i.test(cfg.url.trim()));
+  }
+
+  function extractProjectRef(url) {
+    try {
+      const host = new URL(url).hostname;
+      return host.split('.')[0] || host;
+    } catch (_) {
+      return url;
+    }
+  }
+
+  function getActiveConfig() {
+    if (hasValidConfig(global.TABLEQR_SUPABASE_CONFIG)) {
+      return { cfg: global.TABLEQR_SUPABASE_CONFIG, source: 'file' };
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem(CONFIG_STORAGE_KEY) || 'null');
+      if (hasValidConfig(saved)) return { cfg: saved, source: 'browser' };
+    } catch (_) {}
+    return { cfg: null, source: 'none' };
+  }
+
+  function parseConfigInput(urlInput, keyInput) {
+    const url = String(urlInput || '').trim().replace(/\/+$/, '');
+    const anonKey = String(keyInput || '').trim();
+    if (!hasValidConfig({ url, anonKey })) return null;
+    return { url, anonKey };
+  }
+
+  // Row mappers (snake_case SQL <-> camelCase app state)
+  const fromConfigRow = (r) => ({
+    restaurantName: r.restaurant_name,
+    tagline: r.tagline,
+    currency: r.currency,
+    taxRate: Number(r.tax_rate),
+    serviceCharge: Number(r.service_charge),
+    baseUrl: r.base_url,
+    accent: r.accent
+  });
+
+  const fromTableRow = (r) => ({
+    id: r.id,
+    code: r.code,
+    name: r.name,
+    zone: r.zone,
+    seats: Number(r.seats),
+    token: r.token,
+    active: r.active !== false,
+    createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+  });
+
+  const fromMenuRow = (r) => ({
+    id: r.id,
+    name: r.name,
+    category: r.category,
+    price: Number(r.price),
+    veg: Boolean(r.veg),
+    spicy: Boolean(r.spicy),
+    chefPick: Boolean(r.chef_pick),
+    prepTime: r.prep_time || '15 min',
+    available: r.available !== false,
+    emoji: r.emoji || '🍽️',
+    description: r.description || '',
+    image: r.image || '',
+    addons: Array.isArray(r.addons) ? r.addons : [],
+    createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+  });
+
+  const toMenuRow = (item) => ({
+    id: item.id,
+    name: item.name,
+    category: item.category,
+    price: Number(item.price || 0),
+    veg: Boolean(item.veg),
+    spicy: Boolean(item.spicy),
+    chef_pick: Boolean(item.chefPick),
+    prep_time: item.prepTime || '15 min',
+    available: item.available !== false,
+    emoji: item.emoji || '🍽️',
+    description: item.description || '',
+    image: item.image || '',
+    addons: Array.isArray(item.addons) ? item.addons : []
+  });
+
+  const fromOrderRow = (r) => ({
+    id: r.id,
+    orderNo: Number(r.order_no),
+    tableId: r.table_id,
+    tableCode: r.table_code,
+    tableName: r.table_name,
+    tableToken: r.table_token,
+    guestName: r.guest_name || '',
+    note: r.note || '',
+    status: r.status,
+    items: Array.isArray(r.items) ? r.items : [],
+    subtotal: Number(r.subtotal || 0),
+    tax: Number(r.tax || 0),
+    service: Number(r.service || 0),
+    total: Number(r.total || 0),
+    paid: Boolean(r.paid),
+    tipAmount: Number(r.tip_amount || 0),
+    customerUid: r.customer_uid,
+    createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now(),
+    updatedAt: r.updated_at ? new Date(r.updated_at).getTime() : Date.now()
+  });
+
+  const fromAlertRow = (r) => ({
+    id: r.id,
+    tableId: r.table_id,
+    tableCode: r.table_code,
+    tableName: r.table_name,
+    tableToken: r.table_token,
+    type: r.type,
+    message: r.message,
+    resolved: Boolean(r.resolved),
+    customerUid: r.customer_uid,
+    createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+  });
+
+  function clearChannels() {
+    if (!supabase) return;
+    for (const ch of realtimeChannels) {
+      try { supabase.removeChannel(ch); } catch (_) {}
+    }
+    realtimeChannels = [];
+    initialOrdersLoaded = false;
+    initialAlertsLoaded = false;
+  }
+
+  async function init() {
+    const { cfg } = getActiveConfig();
+    if (!cfg) {
+      status.mode = 'local';
+      status.projectId = '';
+      status.error = '';
+      emitStatus();
+      return false;
+    }
+
+    status.mode = 'connecting';
+    status.projectId = extractProjectRef(cfg.url);
+    status.error = '';
+    emitStatus();
+
+    try {
+      const mod = await import(CDN_URL);
+      supabase = mod.createClient(cfg.url.trim(), cfg.anonKey.trim(), {
+        auth: { persistSession: true, autoRefreshToken: true }
+      });
+
+      Store.attachCloud(cloudAdapter);
+
+      supabase.auth.onAuthStateChange((_event, session) => {
+        handleSession(session);
+      });
+
+      const { data: { session }, error: sessErr } = await supabase.auth.getSession();
+      if (sessErr) throw sessErr;
+
+      if (!session) {
+        const { data: anonData, error: anonErr } = await supabase.auth.signInAnonymously();
+        if (anonErr) {
+          status.mode = 'error';
+          status.error = 'Enable "Anonymous Sign-Ins" in Supabase Dashboard -> Authentication -> Providers.';
+          emitStatus();
+          return false;
+        }
+        await handleSession(anonData.session);
+      } else {
+        await handleSession(session);
+      }
+
+      return true;
+    } catch (err) {
+      status.mode = 'error';
+      status.error = err?.message || 'Failed to initialize Supabase SDK.';
+      emitStatus();
+      return false;
+    }
+  }
+
+  let lastUidHandled = null;
+  async function handleSession(session) {
+    if (!session || !session.user) {
+      status.user = null;
+      status.staff = null;
+      status.staffMissing = false;
+      emitStatus();
+      return;
+    }
+
+    const user = session.user;
+    if (lastUidHandled === user.id && status.mode === 'cloud') return;
+    lastUidHandled = user.id;
+
+    const isAnon = Boolean(user.is_anonymous || !user.email);
+    status.user = {
+      uid: user.id,
+      email: user.email || '',
+      isAnonymous: isAnon
+    };
+    status.staff = null;
+    status.staffMissing = false;
+
+    if (!isAnon) {
+      const { data: prof } = await supabase
+        .from('staff_profiles')
+        .select('user_id, email, display_name, role')
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (prof && (prof.role === 'admin' || prof.role === 'kitchen')) {
+        status.staff = {
+          uid: prof.user_id,
+          email: prof.email || user.email || '',
+          role: prof.role,
+          displayName: prof.display_name || user.email || 'Staff'
+        };
+      } else {
+        status.staffMissing = true;
+      }
+    }
+
+    status.mode = 'cloud';
+    status.error = '';
+    emitStatus();
+
+    await loadAll();
+    subscribeRealtime();
+  }
+
+  async function loadAll() {
+    if (!supabase || !status.user) return;
+    const isStaff = Boolean(status.staff);
+
+    // 1. Config
+    const { data: cfgRow } = await supabase
+      .from('restaurant_config')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle();
+    if (cfgRow) {
+      Store.hydrateFromCloud({ settingsPatch: fromConfigRow(cfgRow) }, 'cloud-settings');
+    }
+
+    // 2. Menu
+    const { data: menuRows } = await supabase
+      .from('menu_items')
+      .select('*')
+      .order('category', { ascending: true })
+      .order('name', { ascending: true });
+    if (Array.isArray(menuRows)) {
+      status.hasMenuData = menuRows.length > 0;
+      if (menuRows.length > 0 || isStaff) {
+        Store.hydrateFromCloud({ menu: menuRows.map(fromMenuRow) }, 'cloud-menu');
+      }
+    }
+
+    // 3. Tables (staff only)
+    if (isStaff) {
+      const { data: tblRows } = await supabase
+        .from('restaurant_tables')
+        .select('*')
+        .order('code', { ascending: true });
+      if (Array.isArray(tblRows)) {
+        status.hasTableData = tblRows.length > 0;
+        Store.hydrateFromCloud({ tables: tblRows.map(fromTableRow) }, 'cloud-tables');
+      }
+    }
+
+    // 4. Orders (RLS automatically filters to customer_uid for diners, all for staff)
+    const { data: ordRows } = await supabase
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (Array.isArray(ordRows)) {
+      initialOrdersLoaded = true;
+      Store.hydrateFromCloud({ orders: ordRows.map(fromOrderRow) }, 'cloud-orders');
+    }
+
+    // 5. Alerts
+    const { data: alRows } = await supabase
+      .from('service_alerts')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (Array.isArray(alRows)) {
+      initialAlertsLoaded = true;
+      Store.hydrateFromCloud({ alerts: alRows.map(fromAlertRow) }, 'cloud-alerts');
+    }
+
+    emitStatus();
+  }
+
+  function subscribeRealtime() {
+    if (!supabase) return;
+    clearChannels();
+    const isStaff = Boolean(status.staff);
+
+    const ch = supabase
+      .channel('tableqr-live')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_config' }, () => loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => { if (isStaff) loadAll(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, async (payload) => {
+        await loadAll();
+        if (payload.eventType === 'INSERT' && isStaff && initialOrdersLoaded) {
+          Store.playChime('order');
+          if (global.App && global.App.toast) global.App.toast('New table order arrived in Kitchen!', 'accent');
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'service_alerts' }, async (payload) => {
+        await loadAll();
+        if (payload.eventType === 'INSERT' && isStaff && initialAlertsLoaded) {
+          Store.playChime('alert');
+          if (global.App && global.App.toast) global.App.toast('New table service request!', 'accent');
+        }
+      })
+      .subscribe();
+
+    realtimeChannels.push(ch);
+  }
+
+  async function fetchPublicTable(tableCode) {
+    if (!supabase || !tableCode) return null;
+    const code = String(tableCode).trim().toUpperCase();
+    if (publicTableCache[code]) return publicTableCache[code];
+    const { data, error } = await supabase.rpc('get_public_table', { p_code: code });
+    if (!error && Array.isArray(data) && data[0]) {
+      const t = { ...data[0], tableId: data[0].id };
+      publicTableCache[code] = t;
+      return t;
+    }
+    return null;
+  }
+
+  const cloudAdapter = {
+    isConnected: () => status.mode === 'cloud' && Boolean(supabase),
+    isStaff: () => Boolean(status.staff),
+    getUid: () => status.user?.uid || '',
+    fetchPublicTable,
+
+    async saveSettings(settings) {
+      const { error } = await supabase.from('restaurant_config').upsert({
+        id: 1,
+        restaurant_name: String(settings.restaurantName || 'Saffron & Ember'),
+        tagline: String(settings.tagline || ''),
+        currency: String(settings.currency || '₹'),
+        tax_rate: Number(settings.taxRate || 0),
+        service_charge: Number(settings.serviceCharge || 0),
+        base_url: String(settings.baseUrl || ''),
+        accent: String(settings.accent || '#c84b31')
+      });
+      if (error) throw error;
+    },
+
+    async saveTable(table) {
+      const { error } = await supabase.from('restaurant_tables').upsert({
+        id: table.id,
+        code: String(table.code).toUpperCase(),
+        name: table.name,
+        zone: table.zone,
+        seats: Number(table.seats),
+        token: table.token,
+        active: true
+      });
+      if (error) throw error;
+      delete publicTableCache[String(table.code).toUpperCase()];
+    },
+
+    async deleteTable(table) {
+      const { error } = await supabase.from('restaurant_tables').delete().eq('id', table.id);
+      if (error) throw error;
+      delete publicTableCache[String(table.code).toUpperCase()];
+    },
+
+    async saveMenuItem(item) {
+      const { error } = await supabase.from('menu_items').upsert(toMenuRow(item));
+      if (error) throw error;
+    },
+
+    async deleteMenuItem(id) {
+      const { error } = await supabase.from('menu_items').delete().eq('id', id);
+      if (error) throw error;
+    },
+
+    async createOrder(order) {
+      const { error } = await supabase.from('orders').insert({
+        id: order.id,
+        table_id: order.tableId,
+        table_code: order.tableCode,
+        table_name: order.tableName,
+        table_token: order.tableToken,
+        guest_name: order.guestName || '',
+        note: order.note || '',
+        status: 'placed',
+        items: order.items,
+        subtotal: Number(order.subtotal || 0),
+        tax: Number(order.tax || 0),
+        service: Number(order.service || 0),
+        total: Number(order.total || 0),
+        paid: false,
+        tip_amount: 0,
+        customer_uid: status.user?.uid
+      });
+      if (error) throw error;
+    },
+
+    async updateOrder(orderId, patch) {
+      const dbPatch = {};
+      if (patch.status != null) dbPatch.status = patch.status;
+      if (patch.paid != null) dbPatch.paid = Boolean(patch.paid);
+      if (patch.tipAmount != null) dbPatch.tip_amount = Number(patch.tipAmount);
+      const { error } = await supabase.from('orders').update(dbPatch).eq('id', orderId);
+      if (error) throw error;
+    },
+
+    async settleTableBill(tableId, _orders, _alerts, tipAmount = 0) {
+      const { error: oErr } = await supabase
+        .from('orders')
+        .update({ paid: true, status: 'served', tip_amount: Number(tipAmount || 0), paid_at: new Date().toISOString() })
+        .eq('table_id', tableId)
+        .eq('paid', false);
+      if (oErr) throw oErr;
+      const { error: aErr } = await supabase
+        .from('service_alerts')
+        .update({ resolved: true })
+        .eq('table_id', tableId)
+        .eq('resolved', false);
+      if (aErr) throw aErr;
+    },
+
+    async createAlert(alert) {
+      const { error } = await supabase.from('service_alerts').insert({
+        id: alert.id,
+        table_id: alert.tableId,
+        table_code: alert.tableCode,
+        table_name: alert.tableName,
+        table_token: alert.tableToken,
+        type: alert.type,
+        message: alert.message,
+        resolved: false,
+        customer_uid: status.user?.uid
+      });
+      if (error) throw error;
+    },
+
+    async resolveAlert(alertId) {
+      const { error } = await supabase.from('service_alerts').update({ resolved: true }).eq('id', alertId);
+      if (error) throw error;
+    }
+  };
+
+  async function seedToCloud() {
+    if (!supabase || !status.staff || status.staff.role !== 'admin') {
+      throw new Error('Sign in as an Admin staff account first.');
+    }
+    const seed = Store.getSeedState();
+    await cloudAdapter.saveSettings({
+      ...seed.settings,
+      baseUrl: window.location.protocol.startsWith('http')
+        ? window.location.origin + window.location.pathname
+        : seed.settings.baseUrl
+    });
+    const { error: tErr } = await supabase.from('restaurant_tables').upsert(
+      seed.tables.map((t) => ({ id: t.id, code: t.code, name: t.name, zone: t.zone, seats: t.seats, token: t.token, active: true }))
+    );
+    if (tErr) throw tErr;
+    const { error: mErr } = await supabase.from('menu_items').upsert(seed.menu.map(toMenuRow));
+    if (mErr) throw mErr;
+    await loadAll();
+  }
+
+  async function signInStaff(email, password) {
+    if (!supabase) throw new Error('Connect Supabase first.');
+    lastUidHandled = null;
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (error) throw error;
+  }
+
+  async function registerStaffAccount(email, password) {
+    if (!supabase) throw new Error('Connect Supabase first.');
+    lastUidHandled = null;
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+    if (error) throw error;
+    return data.user;
+  }
+
+  async function signOutStaff() {
+    if (!supabase) return;
+    lastUidHandled = null;
+    clearChannels();
+    await supabase.auth.signOut();
+    const { data } = await supabase.auth.signInAnonymously();
+    if (data?.session) await handleSession(data.session);
+  }
+
+  function saveConfigAndReload(url, anonKey) {
+    const parsed = parseConfigInput(url, anonKey);
+    if (!parsed) {
+      throw new Error('Enter a valid Supabase Project URL (https://xxx.supabase.co) and Anon Public Key.');
+    }
+    localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(parsed));
+    window.location.reload();
+  }
+
+  function disconnectConfig() {
+    localStorage.removeItem(CONFIG_STORAGE_KEY);
+    window.location.reload();
+  }
+
+  global.CloudSync = {
+    init,
+    getStatus: () => ({ ...status }),
+    getActiveConfig,
+    onStatus: (fn) => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
+    fetchPublicTable,
+    signInStaff,
+    registerStaffAccount,
+    signOutStaff,
+    seedToCloud,
+    saveConfigAndReload,
+    disconnectConfig
+  };
+})(window);
