@@ -102,6 +102,8 @@
     description: r.description || '',
     image: r.image || '',
     addons: Array.isArray(r.addons) ? r.addons : [],
+    halfAvailable: Boolean(r.half_available),
+    halfPrice: r.half_price != null ? Number(r.half_price) : null,
     createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
   });
 
@@ -118,7 +120,9 @@
     emoji: item.emoji || '🍽️',
     description: item.description || '',
     image: item.image || '',
-    addons: Array.isArray(item.addons) ? item.addons : []
+    addons: Array.isArray(item.addons) ? item.addons : [],
+    half_available: Boolean(item.halfAvailable),
+    half_price: item.halfPrice != null && item.halfPrice !== '' ? Number(item.halfPrice) : null
   });
 
   const fromOrderRow = (r) => ({
