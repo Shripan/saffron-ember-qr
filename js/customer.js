@@ -11,6 +11,7 @@
     cartOpen: false,
     billOpen: false,
     customItemId: null,
+    customDefaultParcel: false,
     selectedTipPct: 10,
     _publicTables: {},
     _publicFetching: {}
@@ -44,10 +45,7 @@
   }
 
   function cartSubtotal(cart) {
-    return cart.reduce((s, it) => {
-      const ad = (it.addons || []).reduce((a, x) => a + Number(x.price || 0), 0);
-      return s + (Number(it.price) + ad) * it.qty;
-    }, 0);
+    return cart.reduce((s, it) => s + Store.getItemUnitPrice(it) * Number(it.qty || 1), 0);
   }
 
   function renderCustomer(container, ctx) {
@@ -160,7 +158,7 @@
                   return `<div class="tracker-step ${cls}"><div class="tracker-bar"></div>${lbl}</div>`;
                 }).join('')}
               </div>
-              <div class="small muted">${meta.desc} · ${ord.items.map((it) => `${it.qty}× ${Store.esc(it.name)}`).join(', ')}</div>
+              <div class="small muted">${meta.desc} · ${ord.items.map((it) => `${it.qty}× ${Store.esc(it.name)}${it.isParcel ? ' (📦 Parcel)' : ''}`).join(', ')}</div>
             </div>`;
         }).join('')
       : '';
@@ -188,13 +186,17 @@
                   </div>
                   ${!item.available
                     ? `<span class="badge badge-neutral">Sold Out</span>`
-                    : qty > 0
-                      ? `<div class="qty-stepper">
-                          <button data-act="dec" data-id="${Store.esc(item.id)}" aria-label="Decrease">−</button>
-                          <span>${qty}</span>
-                          <button data-act="customize" data-id="${Store.esc(item.id)}" aria-label="Add another">+</button>
-                        </div>`
-                      : `<button class="btn btn-outline btn-sm" data-act="customize" data-id="${Store.esc(item.id)}">+ Add</button>`
+                    : `<div class="flex items-center gap-1 wrap" style="justify-content:flex-end;">
+                        ${qty > 0
+                          ? `<div class="qty-stepper">
+                              <button data-act="dec" data-id="${Store.esc(item.id)}" aria-label="Decrease">−</button>
+                              <span>${qty}</span>
+                              <button data-act="customize" data-id="${Store.esc(item.id)}" aria-label="Add another">+</button>
+                            </div>`
+                          : `<button class="btn btn-outline btn-sm" data-act="customize" data-id="${Store.esc(item.id)}">+ Add</button>`
+                        }
+                        <button class="btn btn-sm" style="background:var(--amber-soft);color:var(--amber);border:1px solid #f0cb7a;" data-act="customize-parcel" data-id="${Store.esc(item.id)}" title="Order ${Store.esc(item.name)} as Parcel (+${Store.formatMoney(state.settings.parcelCharge ?? 20)})">📦 Parcel</button>
+                      </div>`
                   }
                 </div>
               </div>
@@ -260,10 +262,13 @@
                     </div>
                     <div class="flex items-center justify-between gap-2">
                       <span class="fw-700">${Store.formatMoney(item.price)}</span>
-                      ${q > 0
-                        ? `<button class="btn btn-dark btn-sm" data-act="customize" data-id="${Store.esc(item.id)}">${q} in order +</button>`
-                        : `<button class="btn btn-primary btn-sm" data-act="customize" data-id="${Store.esc(item.id)}">+ Add</button>`
-                      }
+                      <div class="flex gap-1">
+                        <button class="btn btn-sm" style="background:var(--amber-soft);color:var(--amber);border:1px solid #f0cb7a;padding:5px 8px;" data-act="customize-parcel" data-id="${Store.esc(item.id)}" title="Order as Parcel">📦</button>
+                        ${q > 0
+                          ? `<button class="btn btn-dark btn-sm" data-act="customize" data-id="${Store.esc(item.id)}">${q} +</button>`
+                          : `<button class="btn btn-primary btn-sm" data-act="customize" data-id="${Store.esc(item.id)}">+ Add</button>`
+                        }
+                      </div>
                     </div>
                   </div>
                 </article>`;
@@ -345,6 +350,9 @@
     const item = state.menu.find((m) => m.id === menuId);
     if (!item) return '';
     const addons = item.addons || [];
+    const parcelFee = Number(state.settings.parcelCharge ?? 20);
+    const defaultParcel = Boolean(ui.customDefaultParcel);
+    const initialUnit = Number(item.price) + (defaultParcel ? parcelFee : 0);
     return `
       <div class="overlay" data-overlay="customize">
         <div class="modal" role="dialog" aria-modal="true">
@@ -359,6 +367,20 @@
                 <div>
                   <div class="fw-700" style="font-size:1.1rem;">${Store.formatMoney(item.price)}</div>
                   <p class="small muted" style="margin:4px 0 0;">${Store.esc(item.description)}</p>
+                </div>
+              </div>
+
+              <div class="field">
+                <label>Serving Option</label>
+                <div class="flex gap-2 wrap">
+                  <label style="text-transform:none;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border:1.5px solid var(--line-strong);border-radius:12px;cursor:pointer;flex:1;justify-content:center;">
+                    <input type="radio" name="serveMode" value="dinein" ${defaultParcel ? '' : 'checked'} />
+                    🍽️ Dine-In
+                  </label>
+                  <label style="text-transform:none;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border:1.5px solid #f0cb7a;background:var(--amber-soft);color:var(--amber);border-radius:12px;cursor:pointer;flex:1;justify-content:center;">
+                    <input type="radio" name="serveMode" value="parcel" ${defaultParcel ? 'checked' : ''} />
+                    📦 Parcel ${parcelFee > 0 ? `(+${Store.formatMoney(parcelFee)})` : '(Free)'}
+                  </label>
                 </div>
               </div>
 
@@ -408,7 +430,7 @@
             </div>
             <div class="modal-foot">
               <button type="button" class="btn btn-outline" data-act="close-modals">Cancel</button>
-              <button type="submit" class="btn btn-primary" id="cust-add-submit">Add to ${Store.esc(table.name)} Order · ${Store.formatMoney(item.price)}</button>
+              <button type="submit" class="btn btn-primary" id="cust-add-submit">${defaultParcel ? 'Add Parcel to' : 'Add to'} ${Store.esc(table.name)} Order · ${Store.formatMoney(initialUnit)}</button>
             </div>
           </form>
         </div>
@@ -434,19 +456,22 @@
               : `
                 <div class="flex-col gap-2">
                   ${cart.map((it, idx) => {
-                    const adSum = (it.addons || []).reduce((s, a) => s + Number(a.price || 0), 0);
+                    const unit = Store.getItemUnitPrice(it);
                     return `
                       <div class="card" style="padding:12px;">
                         <div class="flex justify-between gap-2">
                           <div>
-                            <div class="fw-700">${Store.esc(it.name)}</div>
+                            <div class="fw-700 flex items-center gap-1 wrap">
+                              <span>${Store.esc(it.name)}</span>
+                              ${it.isParcel ? `<span class="badge badge-amber" style="font-size:0.66rem;padding:1px 7px;">📦 Parcel${Number(it.parcelCharge || 0) > 0 ? ` +${Store.formatMoney(it.parcelCharge)}` : ''}</span>` : ''}
+                            </div>
                             <div class="xs muted">
                               ${it.spice && it.spice !== 'Standard' ? `Spice: ${Store.esc(it.spice)}` : ''}
                               ${it.addons && it.addons.length ? ` · ${it.addons.map((a) => Store.esc(a.name)).join(', ')}` : ''}
                               ${it.note ? ` · "${Store.esc(it.note)}"` : ''}
                             </div>
                           </div>
-                          <div class="fw-700">${Store.formatMoney((it.price + adSum) * it.qty)}</div>
+                          <div class="fw-700">${Store.formatMoney(unit * it.qty)}</div>
                         </div>
                         <div class="flex items-center justify-between" style="margin-top:8px;">
                           <button class="btn btn-ghost btn-sm" data-cart-remove="${idx}" style="color:var(--danger);padding:3px 6px;">Remove</button>
@@ -518,8 +543,8 @@
                         <span class="badge ${ord.status === 'served' ? 'badge-sage' : 'badge-amber'}">${ord.status}</span>
                       </div>
                       ${ord.items.map((it) => {
-                        const adSum = (it.addons || []).reduce((s, a) => s + Number(a.price || 0), 0);
-                        return `<div class="flex justify-between small muted"><span>${it.qty}× ${Store.esc(it.name)}</span><span>${Store.formatMoney((it.price + adSum) * it.qty)}</span></div>`;
+                        const unit = Store.getItemUnitPrice(it);
+                        return `<div class="flex justify-between small muted"><span>${it.qty}× ${Store.esc(it.name)}${it.isParcel ? ' (📦 Parcel)' : ''}</span><span>${Store.formatMoney(unit * it.qty)}</span></div>`;
                       }).join('')}
                     </div>
                   `).join('')}
@@ -586,7 +611,10 @@
     );
 
     container.querySelectorAll('[data-act="customize"]').forEach((btn) =>
-      btn.addEventListener('click', () => { ui.customItemId = btn.dataset.id; rerender(); })
+      btn.addEventListener('click', () => { ui.customItemId = btn.dataset.id; ui.customDefaultParcel = false; rerender(); })
+    );
+    container.querySelectorAll('[data-act="customize-parcel"]').forEach((btn) =>
+      btn.addEventListener('click', () => { ui.customItemId = btn.dataset.id; ui.customDefaultParcel = true; rerender(); })
     );
 
     container.querySelectorAll('[data-act="dec"]').forEach((btn) =>
@@ -708,14 +736,17 @@
     const cForm = container.querySelector('#customize-form');
     if (cForm) {
       const item = Store.getState().menu.find((m) => m.id === ui.customItemId);
+      const parcelFee = Number(Store.getState().settings.parcelCharge ?? 20);
       const qVal = cForm.querySelector('#cust-q-val');
       const qInp = cForm.querySelector('#cust-q-input');
       const submitBtn = cForm.querySelector('#cust-add-submit');
       const updateBtnPrice = () => {
         const qty = Number(qInp.value || 1);
+        const isParcel = cForm.querySelector('input[name="serveMode"]:checked')?.value === 'parcel';
         const checked = Array.from(cForm.querySelectorAll('input[name="addon"]:checked')).map((el) => item.addons[Number(el.value)]);
         const adSum = checked.reduce((s, a) => s + Number(a.price || 0), 0);
-        submitBtn.textContent = `Add to ${table.name} Order · ${Store.formatMoney((item.price + adSum) * qty)}`;
+        const unit = Number(item.price) + adSum + (isParcel ? parcelFee : 0);
+        submitBtn.textContent = `${isParcel ? 'Add Parcel to' : 'Add to'} ${table.name} Order · ${Store.formatMoney(unit * qty)}`;
       };
       cForm.querySelector('#cust-q-minus').addEventListener('click', () => {
         const v = Math.max(1, Number(qInp.value) - 1);
@@ -726,10 +757,12 @@
         qInp.value = v; qVal.textContent = v; updateBtnPrice();
       });
       cForm.querySelectorAll('input[name="addon"]').forEach((el) => el.addEventListener('change', updateBtnPrice));
+      cForm.querySelectorAll('input[name="serveMode"]').forEach((el) => el.addEventListener('change', updateBtnPrice));
 
       cForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const fd = new FormData(cForm);
+        const isParcel = fd.get('serveMode') === 'parcel';
         const spice = fd.get('spice') || 'Standard';
         const note = String(fd.get('note') || '').trim();
         const qty = Math.max(1, Number(fd.get('qty') || 1));
@@ -738,14 +771,19 @@
           .filter(Boolean);
 
         const cart = Store.getCart(table.code);
-        const sigKey = JSON.stringify({ id: item.id, spice, note, a: selectedAddons.map((a) => a.name).sort() });
+        const sigKey = JSON.stringify({ id: item.id, isParcel, spice, note, a: selectedAddons.map((a) => a.name).sort() });
         const existing = cart.find((c) => c.sigKey === sigKey);
         if (existing) existing.qty += qty;
-        else cart.push({ sigKey, menuId: item.id, name: item.name, price: item.price, spice, addons: selectedAddons, note, qty });
+        else cart.push({
+          sigKey, menuId: item.id, name: item.name, price: item.price,
+          isParcel, parcelCharge: isParcel ? parcelFee : 0,
+          spice, addons: selectedAddons, note, qty
+        });
 
         Store.saveCart(table.code, cart);
         ui.customItemId = null;
-        App.toast(`Added ${qty}× ${item.name} to ${table.name}`);
+        ui.customDefaultParcel = false;
+        App.toast(`Added ${qty}× ${item.name}${isParcel ? ' (📦 Parcel)' : ''} to ${table.name}`);
         rerender();
       });
     }
