@@ -214,11 +214,16 @@
       if (!session) {
         const { data: anonData, error: anonErr } = await supabase.auth.signInAnonymously();
         if (anonErr) {
-          status.mode = 'error';
-          status.error = 'Enable "Anonymous Sign-Ins" in Supabase Dashboard -> Authentication -> Providers.';
+          // Keep cloud mode active so Staff Email/Password login and public menu still work!
+          status.mode = 'cloud';
+          status.user = null;
+          status.anonDisabled = true;
+          status.error = '';
           emitStatus();
-          return false;
+          await loadAll();
+          return true;
         }
+        status.anonDisabled = false;
         await handleSession(anonData.session);
       } else {
         await handleSession(session);
@@ -284,7 +289,7 @@
   }
 
   async function loadAll() {
-    if (!supabase || !status.user) return;
+    if (!supabase) return;
     const isStaff = Boolean(status.staff);
 
     // 1. Config
@@ -323,6 +328,7 @@
     }
 
     // 4. Orders (RLS automatically filters to customer_uid for diners, all for staff)
+    if (!status.user) { emitStatus(); return; }
     const { data: ordRows } = await supabase
       .from('restaurant_orders')
       .select('*')
@@ -439,6 +445,9 @@
     },
 
     async createOrder(order) {
+      if (!status.user?.uid) {
+        throw new Error('Enable "Anonymous Sign-Ins" in Supabase Auth Providers so guests can place orders.');
+      }
       const { error } = await supabase.from('restaurant_orders').insert({
         id: order.id,
         table_id: order.tableId,
@@ -485,6 +494,9 @@
     },
 
     async createAlert(alert) {
+      if (!status.user?.uid) {
+        throw new Error('Enable "Anonymous Sign-Ins" in Supabase Auth Providers so guests can call staff.');
+      }
       const { error } = await supabase.from('restaurant_service_alerts').insert({
         id: alert.id,
         table_id: alert.tableId,
