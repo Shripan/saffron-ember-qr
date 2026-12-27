@@ -260,6 +260,86 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
   }
 
+  function renderStaffLockScreen(mainEl, cs, route) {
+    const isSignedInNonStaff = cs.mode === 'cloud' && cs.staffMissing;
+    const isConnecting = cs.mode === 'connecting';
+
+    mainEl.className = 'main';
+    mainEl.innerHTML = `
+      <div class="card" style="max-width:440px;margin:48px auto;padding:28px 26px;text-align:center;box-shadow:var(--shadow-md);">
+        <div style="width:54px;height:54px;border-radius:16px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:1.5rem;margin:0 auto 14px;">🔒</div>
+        <h1 style="font-family:var(--font-display);font-size:1.55rem;margin:0 0 6px;">Staff &amp; Admin Only</h1>
+        <p class="small muted" style="margin:0 0 20px;">Sign in with an authorized restaurant Staff or Admin account to access <strong>Table QR Studio</strong>, <strong>Kitchen Board</strong>, and <strong>Settings</strong>.</p>
+
+        ${isConnecting
+          ? `<div class="badge badge-amber" style="padding:8px 14px;">Checking Supabase session…</div>`
+          : cs.mode === 'cloud'
+            ? isSignedInNonStaff
+              ? `<div class="alerts-banner" style="text-align:left;margin-bottom:14px;">
+                  <div class="fw-700 small" style="color:var(--danger);">Access Denied</div>
+                  <div class="xs muted" style="margin-top:4px;"><strong>${Store.esc(cs.user?.email || 'This account')}</strong> is not registered as Staff or Admin in <code>public.restaurant_staff</code>.</div>
+                </div>
+                <button type="button" class="btn btn-dark" style="width:100%;" id="lock-signout-btn">Sign Out &amp; Switch Account</button>`
+              : `<form id="lock-login-form" class="flex-col gap-3" style="text-align:left;">
+                  <div class="field">
+                    <label for="lock-email">Staff / Admin Email</label>
+                    <input id="lock-email" class="input" type="email" name="email" placeholder="owner@restaurant.com" required autocomplete="username" />
+                  </div>
+                  <div class="field">
+                    <label for="lock-password">Password</label>
+                    <input id="lock-password" class="input" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
+                  </div>
+                  <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:4px;">Sign In to Settings</button>
+                </form>`
+            : `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;text-align:left;margin-bottom:14px;">
+                <div class="small fw-600" style="color:var(--amber);">Supabase is not connected on this device yet.</div>
+                <div class="xs muted" style="margin-top:4px;">Connect your Supabase project to enforce Staff &amp; Admin login.</div>
+              </div>
+              <button type="button" class="btn btn-dark" style="width:100%;" id="lock-open-config">Configure Supabase</button>`
+        }
+
+        <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);">
+          <a href="#/table/${Store.esc(route.tableCode || Store.getState().tables[0]?.code || 'T-01')}" class="btn btn-ghost btn-sm">← Back to Dine-In Menu</a>
+        </div>
+      </div>
+    `;
+
+    const loginForm = mainEl.querySelector('#lock-login-form');
+    if (loginForm) {
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(loginForm);
+        const btn = loginForm.querySelector('button[type="submit"]');
+        try {
+          btn.disabled = true;
+          btn.textContent = 'Signing in…';
+          await global.CloudSync.signInStaff(String(fd.get('email') || ''), String(fd.get('password') || ''));
+          toast('Signed in — verifying staff role…', 'sage');
+        } catch (err) {
+          toast(err?.message || 'Invalid email or password', 'accent');
+          btn.disabled = false;
+          btn.textContent = 'Sign In to Settings';
+        }
+      });
+    }
+
+    const outBtn = mainEl.querySelector('#lock-signout-btn');
+    if (outBtn) {
+      outBtn.addEventListener('click', async () => {
+        await global.CloudSync.signOutStaff();
+        toast('Signed out');
+      });
+    }
+
+    const cfgBtn = mainEl.querySelector('#lock-open-config');
+    if (cfgBtn) {
+      cfgBtn.addEventListener('click', () => {
+        ui.cloudModalOpen = true;
+        renderCloudModal();
+      });
+    }
+  }
+
   function render() {
     const appEl = document.getElementById('app');
     const mainEl = document.getElementById('main-view');
@@ -275,12 +355,14 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const customerHref = route.view === 'customer' ? window.location.hash || `#/table/${route.tableCode}` : `#/table/${firstTable}`;
 
     const isGuest = route.view === 'customer';
-    document.body.classList.toggle('staff-mode', !isGuest);
+    const isStaffAuthed = Boolean(cs.staff && (cs.staff.role === 'admin' || cs.staff.role === 'kitchen'));
+    const staffLocked = !isGuest && !isStaffAuthed;
+    document.body.classList.toggle('staff-mode', !isGuest && isStaffAuthed);
 
     document.getElementById('nav-brand-name').textContent = state.settings.restaurantName;
     document.getElementById('brand-initial').textContent = (state.settings.restaurantName || 'S').charAt(0).toUpperCase();
     const brandSub = document.querySelector('.brand-sub');
-    if (brandSub) brandSub.textContent = isGuest ? 'Dine-In Table Menu' : 'Staff Portal · TableQR';
+    if (brandSub) brandSub.textContent = isGuest ? 'Dine-In Table Menu' : (staffLocked ? 'Staff Sign In' : `Staff Portal · ${cs.staff.role.toUpperCase()}`);
 
     const cachedPub = isGuest && global.CustomerView?.getCachedTable ? global.CustomerView.getCachedTable(route.tableCode) : null;
     const activeTable = isGuest ? (cachedPub || Store.getTableByCode(route.tableCode) || {
@@ -295,7 +377,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
     const syncPill = document.getElementById('cloud-sync-btn');
     if (syncPill) {
-      if (isGuest) {
+      if (isGuest || staffLocked) {
         syncPill.style.display = 'none';
       } else {
         syncPill.style.display = '';
@@ -341,14 +423,16 @@ on conflict (user_id) do update set role = 'admin';</textarea>
            <button type="button" id="guest-cart-pill" class="header-cart-btn">
              🛒 <span>${cartCount > 0 ? `Order (${cartCount})` : 'Tray'}</span>
            </button>
-           <a href="#/admin" id="guest-settings-btn" class="header-settings-btn" title="Open Settings, Menu & Table QR Studio">
-             <span aria-hidden="true">⚙️</span><span>Settings</span>
+           <a href="#/admin" id="guest-settings-btn" class="header-settings-btn" title="Staff &amp; Admin Settings">
+             <span aria-hidden="true">${isStaffAuthed ? '⚙️' : '🔒'}</span><span>Settings</span>
            </a>`
         );
         actionsEl.querySelector('#guest-cart-pill').addEventListener('click', () => {
           CustomerView.openCart();
         });
       }
+    } else if (staffLocked) {
+      navEl.style.display = 'none';
     } else {
       navEl.style.display = '';
       navEl.innerHTML = `
@@ -362,16 +446,13 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
 
     mainEl.className = `main ${route.view === 'customer' ? 'customer-mode' : ''}`;
-    appEl.dataset.view = route.view;
+    appEl.dataset.view = staffLocked ? 'staff-login' : route.view;
 
-    const staffGateBanner = (cs.mode === 'cloud' && !cs.staff && route.view !== 'customer')
-      ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin-bottom:18px;">
-          <div class="flex items-center justify-between gap-2 wrap">
-            <span class="small fw-600" style="color:var(--amber);">🔒 Supabase mode is active — sign in with a Staff account to manage tables, kitchen orders, and menu live.</span>
-            <button class="btn btn-dark btn-sm" id="btn-open-login-banner">Staff Sign In</button>
-          </div>
-        </div>`
-      : '';
+    if (staffLocked) {
+      renderStaffLockScreen(mainEl, cs, route);
+      renderCloudModal();
+      return;
+    }
 
     if (route.view === 'customer') CustomerView.render(mainEl, route);
     else if (route.view === 'tables') TablesView.render(mainEl);
@@ -404,12 +485,6 @@ on conflict (user_id) do update set role = 'admin';</textarea>
           </a>
         </div>`;
       mainEl.insertAdjacentHTML('afterbegin', hubHTML);
-    }
-
-    if (staffGateBanner) {
-      mainEl.insertAdjacentHTML('afterbegin', staffGateBanner);
-      const b = mainEl.querySelector('#btn-open-login-banner');
-      if (b) b.addEventListener('click', () => { ui.cloudModalOpen = true; renderCloudModal(); });
     }
 
     renderCloudModal();
