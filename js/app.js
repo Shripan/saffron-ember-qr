@@ -29,6 +29,9 @@
         scanned: hp.get('scan') === '1'
       };
     }
+    if (hash === '#/reset-password' || /type=recovery\b/i.test(hash + window.location.search)) {
+      return { view: 'recovery' };
+    }
     if (hash === '#/login') return { view: 'login' };
     if (hash === '#/kitchen') return { view: 'kitchen' };
     if (hash === '#/admin') return { view: 'admin' };
@@ -442,12 +445,125 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
   }
 
+  function renderPasswordRecoveryPage(mainEl, cs) {
+    const state = Store.getState();
+    const backHref = `#/table/${Store.esc(state.tables[0]?.code || 'T-01')}`;
+    mainEl.className = 'main';
+    mainEl.innerHTML = `
+      <div class="card" style="max-width:440px;margin:48px auto;padding:28px 26px;box-shadow:var(--shadow-lg);">
+        <div style="text-align:center;margin-bottom:20px;">
+          <div style="width:54px;height:54px;border-radius:16px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:1.5rem;margin:0 auto 12px;">🔑</div>
+          <h1 style="font-family:var(--font-display);font-size:1.6rem;margin:0 0 6px;">Set New Password</h1>
+          <p class="small muted" style="margin:0;">Choose a new password for <strong>${Store.esc(cs.user?.email || 'your staff account')}</strong>.</p>
+        </div>
+
+        ${ui.loginError ? `<div class="alerts-banner" style="margin:0 0 14px;padding:10px 12px;"><span class="small fw-600" style="color:var(--danger);">${Store.esc(ui.loginError)}</span></div>` : ''}
+
+        ${cs.mode === 'connecting'
+          ? `<div style="text-align:center;padding:16px;"><span class="badge badge-amber">Verifying reset link…</span></div>`
+          : !cs.user || cs.user.isAnonymous
+            ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
+                <div class="small fw-600" style="color:var(--amber);">Reset link expired or already used.</div>
+                <div class="xs muted" style="margin-top:4px;">Request a fresh password reset link from the Staff Login page.</div>
+              </div>
+              <a href="#/login" class="btn btn-dark btn-lg" style="width:100%;" id="rec-go-login">Back to Staff Login</a>`
+            : `<form id="recovery-form" class="flex-col gap-3">
+                <div class="field">
+                  <label for="rec-pw1">New Password</label>
+                  <div class="pw-wrap">
+                    <input id="rec-pw1" class="input" type="password" name="pw1" minlength="6" placeholder="At least 6 characters" required autocomplete="new-password" />
+                    <button type="button" class="pw-toggle" id="rec-pw-toggle">Show</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="rec-pw2">Confirm New Password</label>
+                  <input id="rec-pw2" class="input" type="password" name="pw2" minlength="6" placeholder="Re-enter new password" required autocomplete="new-password" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Save New Password →</button>
+              </form>`
+        }
+
+        <div style="text-align:center;margin-top:16px;padding-top:12px;border-top:1px dashed var(--line);">
+          <a href="${backHref}" class="btn btn-ghost btn-sm" id="rec-cancel">Cancel &amp; Back to Menu</a>
+        </div>
+      </div>
+    `;
+
+    const toggle = mainEl.querySelector('#rec-pw-toggle');
+    const pw1 = mainEl.querySelector('#rec-pw1');
+    const pw2 = mainEl.querySelector('#rec-pw2');
+    if (toggle && pw1) {
+      toggle.addEventListener('click', () => {
+        const show = pw1.type === 'password';
+        pw1.type = show ? 'text' : 'password';
+        if (pw2) pw2.type = show ? 'text' : 'password';
+        toggle.textContent = show ? 'Hide' : 'Show';
+      });
+    }
+
+    const cancel = mainEl.querySelector('#rec-cancel');
+    if (cancel) cancel.addEventListener('click', () => { global.CloudSync.clearPasswordRecovery(); });
+
+    const goLogin = mainEl.querySelector('#rec-go-login');
+    if (goLogin) goLogin.addEventListener('click', () => { global.CloudSync.clearPasswordRecovery(); });
+
+    const form = mainEl.querySelector('#recovery-form');
+    if (form) {
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        ui.loginError = '';
+        const v1 = String(pw1?.value || '');
+        const v2 = String(pw2?.value || '');
+        if (v1.length < 6) {
+          ui.loginError = 'Password must be at least 6 characters.';
+          renderPasswordRecoveryPage(mainEl, cs);
+          return;
+        }
+        if (v1 !== v2) {
+          ui.loginError = 'Passwords do not match. Please try again.';
+          renderPasswordRecoveryPage(mainEl, cs);
+          return;
+        }
+        const btn = form.querySelector('button[type="submit"]');
+        try {
+          btn.disabled = true;
+          btn.textContent = 'Saving…';
+          await global.CloudSync.updateStaffPassword(v1);
+          ui.loginError = '';
+          toast('Password updated successfully!', 'sage');
+          window.location.hash = cs.staff ? (cs.staff.role === 'kitchen' ? '#/kitchen' : '#/admin') : '#/login';
+        } catch (err) {
+          ui.loginError = err?.message || 'Failed to update password.';
+          renderPasswordRecoveryPage(mainEl, cs);
+        }
+      });
+    }
+  }
+
   function render() {
     const appEl = document.getElementById('app');
     const mainEl = document.getElementById('main-view');
     const state = Store.getState();
     const route = parseRoute();
     const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null };
+
+    // Always prioritize Password Recovery screen when coming from a Supabase reset email link
+    if (cs.passwordRecovery || route.view === 'recovery') {
+      document.getElementById('nav-brand-name').textContent = state.settings.restaurantName;
+      document.getElementById('brand-initial').textContent = (state.settings.restaurantName || 'S').charAt(0).toUpperCase();
+      const brandSub = document.querySelector('.brand-sub');
+      if (brandSub) brandSub.textContent = 'Reset Password';
+      const navEl = document.getElementById('nav-tabs');
+      if (navEl) navEl.style.display = 'none';
+      const syncPill = document.getElementById('cloud-sync-btn');
+      if (syncPill) syncPill.style.display = 'none';
+      ['guest-cart-pill', 'guest-table-pill', 'guest-settings-btn', 'staff-signout-btn'].forEach((id) => {
+        const el = document.getElementById(id); if (el) el.remove();
+      });
+      appEl.dataset.view = 'recovery';
+      renderPasswordRecoveryPage(mainEl, cs);
+      return;
+    }
 
     const newOrdersCount = state.orders.filter((o) => !o.paid && o.status === 'placed').length;
     const alertsCount = state.alerts.filter((a) => !a.resolved).length;
