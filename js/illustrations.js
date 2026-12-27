@@ -197,7 +197,7 @@
   }
 
   function renderDishArt(item) {
-    if (item.image && item.image.startsWith('http')) {
+    if (item.image && (item.image.startsWith('http') || item.image.startsWith('data:image/'))) {
       return `<img src="${Store.esc(item.image)}" alt="${Store.esc(item.name)}" loading="lazy" />`;
     }
     const key = getKey(item);
