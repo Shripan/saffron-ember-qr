@@ -352,12 +352,12 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     } else {
       navEl.style.display = '';
       navEl.innerHTML = `
-        <a href="${Store.esc(customerHref)}" class="nav-tab">↗ View Menu</a>
-        <a href="#/tables" class="nav-tab ${route.view === 'tables' ? 'active' : ''}">Tables &amp; QR</a>
+        <a href="${Store.esc(customerHref)}" class="nav-tab">← Menu</a>
+        <a href="#/tables" class="nav-tab ${route.view === 'tables' ? 'active' : ''}">Table QR Studio</a>
         <a href="#/kitchen" class="nav-tab ${route.view === 'kitchen' ? 'active' : ''}">
-          Kitchen &amp; Alerts ${kdsBadge > 0 ? `<span class="nav-badge">${kdsBadge}</span>` : ''}
+          Kitchen Board ${kdsBadge > 0 ? `<span class="nav-badge">${kdsBadge}</span>` : ''}
         </a>
-        <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">Menu &amp; Settings</a>
+        <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">Staff Settings</a>
       `;
     }
 
@@ -377,6 +377,34 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     else if (route.view === 'tables') TablesView.render(mainEl);
     else if (route.view === 'kitchen') KitchenView.render(mainEl);
     else if (route.view === 'admin') AdminView.render(mainEl);
+
+    if (route.view === 'admin') {
+      const hubHTML = `
+        <div class="settings-hub" aria-label="Settings sections">
+          <a href="#/tables" class="settings-hub-card">
+            <div class="settings-hub-icon">📱</div>
+            <div>
+              <div class="settings-hub-title">Table QR Studio</div>
+              <div class="xs muted">${state.tables.length} tables · generate &amp; print QRs</div>
+            </div>
+          </a>
+          <a href="#/kitchen" class="settings-hub-card">
+            <div class="settings-hub-icon">🍳</div>
+            <div>
+              <div class="settings-hub-title">Kitchen Board ${kdsBadge > 0 ? `<span class="nav-badge" style="margin-left:4px;">${kdsBadge}</span>` : ''}</div>
+              <div class="xs muted">Live orders &amp; waiter / bill alerts</div>
+            </div>
+          </a>
+          <a href="#/admin" class="settings-hub-card active">
+            <div class="settings-hub-icon">⚙️</div>
+            <div>
+              <div class="settings-hub-title">Staff Settings</div>
+              <div class="xs muted">Menu, prices, taxes &amp; branding</div>
+            </div>
+          </a>
+        </div>`;
+      mainEl.insertAdjacentHTML('afterbegin', hubHTML);
+    }
 
     if (staffGateBanner) {
       mainEl.insertAdjacentHTML('afterbegin', staffGateBanner);
