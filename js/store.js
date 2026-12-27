@@ -38,6 +38,7 @@
         currency: '₹',
         taxRate: 5,
         serviceCharge: 5,
+        parcelCharge: 20,
         baseUrl: defaultBaseUrl(),
         soundEnabled: true,
         accent: '#c84b31',
@@ -303,10 +304,15 @@
     return `${hrs}h ${mins % 60}m ago`;
   }
 
+  function getItemUnitPrice(it) {
+    const addonSum = (it.addons || []).reduce((a, ad) => a + Number(ad.price || 0), 0);
+    const parcelFee = it.isParcel ? Number(it.parcelCharge || 0) : 0;
+    return Number(it.price || 0) + addonSum + parcelFee;
+  }
+
   function calcOrderSubtotal(order) {
     return (order.items || []).reduce((sum, it) => {
-      const addonSum = (it.addons || []).reduce((a, ad) => a + Number(ad.price || 0), 0);
-      return sum + (Number(it.price || 0) + addonSum) * Number(it.qty || 1);
+      return sum + getItemUnitPrice(it) * Number(it.qty || 1);
     }, 0);
   }
 
@@ -396,7 +402,7 @@
     },
     subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
     esc, uid, randToken, formatMoney, timeAgo,
-    calcOrderSubtotal, calcTotals,
+    calcOrderSubtotal, getItemUnitPrice, calcTotals,
     getTableUrl, getTableByCode, getTableStatus, getTableOpenTotal,
     getCart, saveCart, playChime,
 
@@ -516,10 +522,7 @@
     },
 
     placeOrder({ table, tableToken, guestName, note, items }) {
-      const sub = items.reduce((s, it) => {
-        const ad = (it.addons || []).reduce((a, x) => a + Number(x.price || 0), 0);
-        return s + (Number(it.price || 0) + ad) * Number(it.qty || 1);
-      }, 0);
+      const sub = items.reduce((s, it) => s + getItemUnitPrice(it) * Number(it.qty || 1), 0);
       const totals = calcTotals(sub);
       const orderNo = isCloudLive() ? nextCloudOrderNo() : state.settings.nextOrderNo++;
       const order = {
