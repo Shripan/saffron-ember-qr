@@ -6,7 +6,11 @@
 
   const ui = {
     cloudModalOpen: false,
-    authMode: 'signin' // 'signin' | 'signup'
+    authMode: 'signin', // 'signin' | 'signup'
+    loginRoleHint: 'admin', // 'admin' | 'kitchen'
+    redirectAfterLogin: null,
+    loginError: '',
+    loginNotice: ''
   };
 
   function parseRoute() {
@@ -25,6 +29,7 @@
         scanned: hp.get('scan') === '1'
       };
     }
+    if (hash === '#/login') return { view: 'login' };
     if (hash === '#/kitchen') return { view: 'kitchen' };
     if (hash === '#/admin') return { view: 'admin' };
     if (hash === '#/tables') return { view: 'tables' };
@@ -260,72 +265,169 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
   }
 
-  function renderStaffLockScreen(mainEl, cs, route) {
+  function renderStaffLoginPage(mainEl, cs, route) {
+    const state = Store.getState();
     const isSignedInNonStaff = cs.mode === 'cloud' && cs.staffMissing;
     const isConnecting = cs.mode === 'connecting';
+    const backHref = `#/table/${Store.esc(state.tables[0]?.code || 'T-01')}`;
 
     mainEl.className = 'main';
     mainEl.innerHTML = `
-      <div class="card" style="max-width:440px;margin:48px auto;padding:28px 26px;text-align:center;box-shadow:var(--shadow-md);">
-        <div style="width:54px;height:54px;border-radius:16px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:1.5rem;margin:0 auto 14px;">🔒</div>
-        <h1 style="font-family:var(--font-display);font-size:1.55rem;margin:0 0 6px;">Staff &amp; Admin Only</h1>
-        <p class="small muted" style="margin:0 0 20px;">Sign in with an authorized restaurant Staff or Admin account to access <strong>Table QR Studio</strong>, <strong>Kitchen Board</strong>, and <strong>Settings</strong>.</p>
+      <section class="login-shell" aria-label="Staff and Admin login">
+        <aside class="login-hero">
+          <div>
+            <span class="badge" style="background:rgba(255,255,255,0.14);color:#faf6f0;margin-bottom:14px;">🔒 Staff &amp; Admin Portal</span>
+            <h1 style="font-family:var(--font-display);font-size:1.95rem;line-height:1.1;margin:0 0 10px;">${Store.esc(state.settings.restaurantName)}</h1>
+            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">Customers order openly from the QR menu — no login required. Sign in here to manage tables, kitchen orders, dishes, and restaurant settings.</p>
 
-        ${isConnecting
-          ? `<div class="badge badge-amber" style="padding:8px 14px;">Checking Supabase session…</div>`
-          : cs.mode === 'cloud'
-            ? isSignedInNonStaff
-              ? `<div class="alerts-banner" style="text-align:left;margin-bottom:14px;">
-                  <div class="fw-700 small" style="color:var(--danger);">Access Denied</div>
-                  <div class="xs muted" style="margin-top:4px;"><strong>${Store.esc(cs.user?.email || 'This account')}</strong> is not registered as Staff or Admin in <code>public.restaurant_staff</code>.</div>
-                </div>
-                <button type="button" class="btn btn-dark" style="width:100%;" id="lock-signout-btn">Sign Out &amp; Switch Account</button>`
-              : `<form id="lock-login-form" class="flex-col gap-3" style="text-align:left;">
-                  <div class="field">
-                    <label for="lock-email">Staff / Admin Email</label>
-                    <input id="lock-email" class="input" type="email" name="email" placeholder="owner@restaurant.com" required autocomplete="username" />
-                  </div>
-                  <div class="field">
-                    <label for="lock-password">Password</label>
-                    <input id="lock-password" class="input" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
-                  </div>
-                  <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:4px;">Sign In to Settings</button>
-                </form>`
-            : `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;text-align:left;margin-bottom:14px;">
-                <div class="small fw-600" style="color:var(--amber);">Supabase is not connected on this device yet.</div>
-                <div class="xs muted" style="margin-top:4px;">Connect your Supabase project to enforce Staff &amp; Admin login.</div>
+            <div class="login-role-list">
+              <div class="login-role-item">
+                <div class="fw-700 small">👑 Admin / Owner</div>
+                <div class="xs" style="color:rgba(250,246,240,0.72);">Full access to Menu &amp; Photos, Table QR Studio, Kitchen Board, Billing &amp; Settings.</div>
               </div>
-              <button type="button" class="btn btn-dark" style="width:100%;" id="lock-open-config">Configure Supabase</button>`
-        }
+              <div class="login-role-item">
+                <div class="fw-700 small">🍳 Kitchen Staff</div>
+                <div class="xs" style="color:rgba(250,246,240,0.72);">Live incoming orders, status tracking, and waiter / water / bill alerts.</div>
+              </div>
+            </div>
+          </div>
 
-        <div style="margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);">
-          <a href="#/table/${Store.esc(route.tableCode || Store.getState().tables[0]?.code || 'T-01')}" class="btn btn-ghost btn-sm">← Back to Dine-In Menu</a>
+          <div style="margin-top:26px;position:relative;z-index:1;">
+            <a href="${backHref}" class="chip-action">← Back to Customer Menu</a>
+          </div>
+        </aside>
+
+        <div class="login-panel">
+          <h2 style="font-family:var(--font-display);font-size:1.55rem;margin:0 0 4px;">Sign In</h2>
+          <p class="small muted" style="margin:0 0 16px;">Use your authorized restaurant email &amp; password.</p>
+
+          <div class="login-role-tabs" role="tablist">
+            <button type="button" class="login-role-tab ${ui.loginRoleHint === 'admin' ? 'active' : ''}" data-role-tab="admin">Admin / Owner</button>
+            <button type="button" class="login-role-tab ${ui.loginRoleHint === 'kitchen' ? 'active' : ''}" data-role-tab="kitchen">Kitchen Staff</button>
+          </div>
+
+          ${ui.loginError ? `<div class="alerts-banner" style="margin:0 0 14px;padding:10px 12px;"><span class="small fw-600" style="color:var(--danger);">${Store.esc(ui.loginError)}</span></div>` : ''}
+          ${ui.loginNotice ? `<div class="card" style="margin:0 0 14px;padding:10px 12px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="small fw-600" style="color:var(--sage);">${Store.esc(ui.loginNotice)}</span></div>` : ''}
+
+          ${isConnecting
+            ? `<div class="card" style="padding:20px;text-align:center;"><span class="badge badge-amber">Connecting to Supabase Auth…</span></div>`
+            : cs.mode === 'cloud'
+              ? isSignedInNonStaff
+                ? `<div class="alerts-banner" style="margin:0 0 14px;">
+                    <div class="fw-700 small" style="color:var(--danger);">Access Denied — Not Authorized</div>
+                    <div class="xs muted" style="margin-top:4px;"><strong>${Store.esc(cs.user?.email || 'This account')}</strong> is not listed as Staff or Admin in <code>public.restaurant_staff</code>.</div>
+                    <div class="flex gap-2 items-center" style="margin-top:10px;">
+                      <code class="table-url-chip" style="flex:1;">${Store.esc(cs.user?.uid || '')}</code>
+                      <button type="button" class="btn btn-outline btn-sm" id="lock-copy-uid">Copy UID</button>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-signout-btn">Sign Out &amp; Try Another Account</button>`
+                : `<form id="lock-login-form" class="flex-col gap-3">
+                    <div class="field">
+                      <label for="lock-email">Email Address</label>
+                      <input id="lock-email" class="input" type="email" name="email" placeholder="${ui.loginRoleHint === 'admin' ? 'owner@restaurant.com' : 'kitchen@restaurant.com'}" required autocomplete="username" />
+                    </div>
+                    <div class="field">
+                      <div class="flex items-center justify-between">
+                        <label for="lock-password">Password</label>
+                        <button type="button" class="btn btn-ghost btn-sm" id="lock-forgot-btn" style="padding:2px 6px;font-size:0.76rem;color:var(--accent);">Forgot password?</button>
+                      </div>
+                      <div class="pw-wrap">
+                        <input id="lock-password" class="input" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
+                        <button type="button" class="pw-toggle" id="lock-pw-toggle" aria-label="Show password">Show</button>
+                      </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">
+                      Sign In as ${ui.loginRoleHint === 'admin' ? 'Admin' : 'Staff'} →
+                    </button>
+                  </form>
+                  <p class="xs muted" style="margin:14px 0 0;text-align:center;">Need a staff account? Ask your Restaurant Admin to add your email in Supabase.</p>`
+              : `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
+                  <div class="small fw-600" style="color:var(--amber);">Supabase is not connected on this device yet.</div>
+                  <div class="xs muted" style="margin-top:4px;">Connect your Supabase project to enable Staff &amp; Admin sign-in.</div>
+                </div>
+                <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-open-config">Configure Supabase</button>`
+          }
         </div>
-      </div>
+      </section>
     `;
+
+    mainEl.querySelectorAll('[data-role-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.loginRoleHint = btn.dataset.roleTab;
+        ui.loginError = '';
+        renderStaffLoginPage(mainEl, cs, route);
+      });
+    });
+
+    const pwToggle = mainEl.querySelector('#lock-pw-toggle');
+    const pwInput = mainEl.querySelector('#lock-password');
+    if (pwToggle && pwInput) {
+      pwToggle.addEventListener('click', () => {
+        const showing = pwInput.type === 'text';
+        pwInput.type = showing ? 'password' : 'text';
+        pwToggle.textContent = showing ? 'Show' : 'Hide';
+      });
+    }
+
+    const forgotBtn = mainEl.querySelector('#lock-forgot-btn');
+    if (forgotBtn) {
+      forgotBtn.addEventListener('click', async () => {
+        const email = mainEl.querySelector('#lock-email')?.value.trim() || '';
+        if (!email) {
+          ui.loginError = 'Enter your email address above first, then click Forgot password?';
+          ui.loginNotice = '';
+          renderStaffLoginPage(mainEl, cs, route);
+          return;
+        }
+        try {
+          await global.CloudSync.resetStaffPassword(email);
+          ui.loginError = '';
+          ui.loginNotice = `Password reset link sent to ${email}. Check your inbox.`;
+          renderStaffLoginPage(mainEl, cs, route);
+        } catch (err) {
+          ui.loginError = err?.message || 'Could not send reset email.';
+          ui.loginNotice = '';
+          renderStaffLoginPage(mainEl, cs, route);
+        }
+      });
+    }
 
     const loginForm = mainEl.querySelector('#lock-login-form');
     if (loginForm) {
       loginForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        ui.loginError = '';
+        ui.loginNotice = '';
         const fd = new FormData(loginForm);
         const btn = loginForm.querySelector('button[type="submit"]');
         try {
           btn.disabled = true;
           btn.textContent = 'Signing in…';
           await global.CloudSync.signInStaff(String(fd.get('email') || ''), String(fd.get('password') || ''));
-          toast('Signed in — verifying staff role…', 'sage');
+          toast('Signed in — opening portal…', 'sage');
         } catch (err) {
-          toast(err?.message || 'Invalid email or password', 'accent');
+          ui.loginError = err?.message || 'Invalid email or password.';
           btn.disabled = false;
-          btn.textContent = 'Sign In to Settings';
+          btn.textContent = `Sign In as ${ui.loginRoleHint === 'admin' ? 'Admin' : 'Staff'} →`;
+          renderStaffLoginPage(mainEl, cs, route);
         }
+      });
+    }
+
+    const copyUidBtn = mainEl.querySelector('#lock-copy-uid');
+    if (copyUidBtn) {
+      copyUidBtn.addEventListener('click', () => {
+        navigator.clipboard?.writeText(cs.user?.uid || '')
+          .then(() => toast('Copied User UID', 'sage'));
       });
     }
 
     const outBtn = mainEl.querySelector('#lock-signout-btn');
     if (outBtn) {
       outBtn.addEventListener('click', async () => {
+        ui.loginError = '';
+        ui.loginNotice = '';
         await global.CloudSync.signOutStaff();
         toast('Signed out');
       });
@@ -355,14 +457,28 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const customerHref = route.view === 'customer' ? window.location.hash || `#/table/${route.tableCode}` : `#/table/${firstTable}`;
 
     const isGuest = route.view === 'customer';
+    const isLoginRoute = route.view === 'login';
     const isStaffAuthed = Boolean(cs.staff && (cs.staff.role === 'admin' || cs.staff.role === 'kitchen'));
+
+    // Auto-redirect after staff signs in on #/login
+    if (isLoginRoute && isStaffAuthed) {
+      const target = ui.redirectAfterLogin || (cs.staff.role === 'kitchen' ? '#/kitchen' : '#/admin');
+      ui.redirectAfterLogin = null;
+      window.location.hash = target;
+      return;
+    }
+
+    // Redirect unauthenticated visitors hitting protected routes straight to #/login
     const staffLocked = !isGuest && !isStaffAuthed;
+    if (!isGuest && !isLoginRoute && !isStaffAuthed) {
+      ui.redirectAfterLogin = window.location.hash || '#/admin';
+    }
     document.body.classList.toggle('staff-mode', !isGuest && isStaffAuthed);
 
     document.getElementById('nav-brand-name').textContent = state.settings.restaurantName;
     document.getElementById('brand-initial').textContent = (state.settings.restaurantName || 'S').charAt(0).toUpperCase();
     const brandSub = document.querySelector('.brand-sub');
-    if (brandSub) brandSub.textContent = isGuest ? 'Dine-In Table Menu' : (staffLocked ? 'Staff Sign In' : `Staff Portal · ${cs.staff.role.toUpperCase()}`);
+    if (brandSub) brandSub.textContent = isGuest ? 'Dine-In Table Menu' : (staffLocked ? 'Staff & Admin Login' : `Staff Portal · ${cs.staff.role.toUpperCase()}`);
 
     const cachedPub = isGuest && global.CustomerView?.getCachedTable ? global.CustomerView.getCachedTable(route.tableCode) : null;
     const activeTable = isGuest ? (cachedPub || Store.getTableByCode(route.tableCode) || {
@@ -410,21 +526,26 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const existingGuestCart = document.getElementById('guest-cart-pill');
     const existingGuestTable = document.getElementById('guest-table-pill');
     const existingGuestSettings = document.getElementById('guest-settings-btn');
+    const existingStaffOut = document.getElementById('staff-signout-btn');
     if (existingGuestCart) existingGuestCart.remove();
     if (existingGuestTable) existingGuestTable.remove();
     if (existingGuestSettings) existingGuestSettings.remove();
+    if (existingStaffOut) existingStaffOut.remove();
 
     if (isGuest) {
       navEl.style.display = 'none';
       if (actionsEl && activeTable) {
+        const authBtnHref = isStaffAuthed ? '#/admin' : '#/login';
+        const authBtnIcon = isStaffAuthed ? '⚙️' : '🔒';
+        const authBtnLabel = isStaffAuthed ? 'Settings' : 'Staff Login';
         actionsEl.insertAdjacentHTML(
           'beforeend',
           `<span id="guest-table-pill" class="header-table-badge">📍 ${Store.esc(activeTable.name)}${route.scanned ? ` · ${Store.esc(activeTable.code)}` : ''}</span>
            <button type="button" id="guest-cart-pill" class="header-cart-btn">
              🛒 <span>${cartCount > 0 ? `Order (${cartCount})` : 'Tray'}</span>
            </button>
-           <a href="#/admin" id="guest-settings-btn" class="header-settings-btn" title="Staff &amp; Admin Settings">
-             <span aria-hidden="true">${isStaffAuthed ? '⚙️' : '🔒'}</span><span>Settings</span>
+           <a href="${authBtnHref}" id="guest-settings-btn" class="header-settings-btn" title="${isStaffAuthed ? 'Open Staff Settings' : 'Staff & Admin Login'}">
+             <span aria-hidden="true">${authBtnIcon}</span><span>${authBtnLabel}</span>
            </a>`
         );
         actionsEl.querySelector('#guest-cart-pill').addEventListener('click', () => {
@@ -443,13 +564,24 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         </a>
         <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">Staff Settings</a>
       `;
+      if (actionsEl) {
+        actionsEl.insertAdjacentHTML(
+          'beforeend',
+          `<button type="button" id="staff-signout-btn" class="btn btn-outline btn-sm">Sign Out</button>`
+        );
+        actionsEl.querySelector('#staff-signout-btn').addEventListener('click', async () => {
+          await global.CloudSync.signOutStaff();
+          window.location.hash = `#/table/${state.tables[0]?.code || 'T-01'}`;
+          toast('Signed out of Staff Portal');
+        });
+      }
     }
 
     mainEl.className = `main ${route.view === 'customer' ? 'customer-mode' : ''}`;
-    appEl.dataset.view = staffLocked ? 'staff-login' : route.view;
+    appEl.dataset.view = (isLoginRoute || staffLocked) ? 'login' : route.view;
 
-    if (staffLocked) {
-      renderStaffLockScreen(mainEl, cs, route);
+    if (isLoginRoute || staffLocked) {
+      renderStaffLoginPage(mainEl, cs, route);
       renderCloudModal();
       return;
     }
