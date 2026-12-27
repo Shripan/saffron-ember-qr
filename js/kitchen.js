@@ -69,7 +69,10 @@
                       ${ord.items.map((it) => `
                         <li>
                           <div class="flex justify-between gap-2">
-                            <span><strong>${it.qty}×</strong> ${Store.esc(it.name)}</span>
+                            <span>
+                              <strong>${it.qty}×</strong> ${Store.esc(it.name)}
+                              ${it.isParcel ? `<span class="badge badge-amber" style="margin-left:5px;padding:1px 6px;font-size:0.65rem;">📦 PARCEL</span>` : ''}
+                            </span>
                           </div>
                           ${(it.spice && it.spice !== 'Standard') || (it.addons && it.addons.length) || it.note
                             ? `<div class="xs muted" style="margin-left:18px;">
