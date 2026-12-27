@@ -1,39 +1,27 @@
 # Supabase SQL Setup Guide for Saffron & Ember
 
-This website is wired directly to **Supabase PostgreSQL + Auth + Realtime** (zero build step, works straight on GitHub Pages!).
+This website is **already connected** to **`Shripan's Project` (`yzdkyujlvkinqeomlerq`)** using **Supabase PostgreSQL + Auth + Realtime**.
 
-## 1. Create a Free Supabase Project
-1. Go to [supabase.com](https://supabase.com/) → **Start your project** → **New project**.
-2. Name it `saffron-ember-qr`, set a strong database password, and pick the region closest to you (e.g. **Mumbai / ap-south-1**).
+## Live Schema Summary ([supabase/schema.sql](supabase/schema.sql))
+All restaurant objects are isolated with a `restaurant_` prefix so they coexist cleanly with other apps in the same Supabase project:
 
-## 2. Run the SQL Schema & Seed Data
-1. In your Supabase Dashboard, open **SQL Editor → New query**.
-2. Copy the entire contents of [supabase/schema.sql](supabase/schema.sql) and click **Run**.
-   - Creates 6 tables (`restaurant_config`, `staff_profiles`, `restaurant_tables`, `menu_items`, `orders`, `service_alerts`)
-   - Configures Row Level Security (RLS) with QR token verification
-   - Adds `get_public_table()` RPC so secret QR tokens are never exposed to diners
-   - Enables **Supabase Realtime** on all tables
-   - Seeds your restaurant info, 8 tables (`T-01`–`T-08`), and 12 dishes!
+- **`public.restaurant_config`** — Restaurant branding, currency, tax, service charge, and QR Base URL (1 row).
+- **`public.restaurant_staff`** — Staff access roles (`admin` or `kitchen`).
+- **`public.restaurant_tables`** — All dine-in tables with unique rotatable QR tokens (staff-only read).
+- **`public.restaurant_menu_items`** — Full menu catalog, prices, dietary flags, add-ons & stock status.
+- **`public.restaurant_orders`** — Dine-in orders with auto-increment `order_no` & RLS token validation.
+- **`public.restaurant_service_alerts`** — Live `waiter`, `water`, and `bill` requests per table.
+- **`restaurant_private.*`** — Non-exposed `SECURITY DEFINER` helpers (`is_staff`, `is_admin`, `is_valid_table_token`).
+- **`public.get_public_restaurant_table(code)`** — Public RPC returning non-secret table metadata only.
 
-## 3. Enable Auth Providers
-In **Authentication → Sign In / Providers**:
-- Enable **Anonymous Sign-Ins** *(so diners scanning QRs order with zero login screen)*
-- Keep **Email** enabled *(for Kitchen & Admin staff login)*
-
-## 4. Connect the Website to Supabase
-1. Copy your **Project URL** and **anon public key** from **Project Settings → API**.
-2. Either:
-   - **Quick connect:** Open **Staff Portal (`#/tables`) → Local Demo · Connect Supabase**, paste both values, and click **Connect Supabase**; OR
-   - **Permanent (for all customer phones):** Paste them into [js/supabase-config.js](js/supabase-config.js) and push to GitHub.
-
-## 5. Grant Your Admin Account
-1. Sign up once via **Staff Login → Create Account** inside the app.
-2. Copy the exact SQL snippet shown in the modal (with your User UUID) and run it in Supabase **SQL Editor**:
+## Granting Extra Staff Accounts
+After creating a user via **Authentication → Users** (or Staff Login → Create Account), run in **SQL Editor**:
 
 ```sql
-insert into public.staff_profiles (user_id, email, display_name, role)
-values ('YOUR_USER_UUID', 'you@example.com', 'Owner', 'admin')
-on conflict (user_id) do update set role = 'admin';
+insert into public.restaurant_staff (user_id, email, display_name, role)
+values ('USER_UUID', 'kitchen@restaurant.com', 'Kitchen Tablet', 'kitchen')
+on conflict (user_id) do update set role = excluded.role;
 ```
 
-3. Click **Sign Out** and **Sign In** again — you now have full live SQL + Realtime access across every customer phone and kitchen tablet!
+## Real Customer Phones Checklist
+In **Supabase Dashboard → Authentication → Sign In / Providers**, make sure **Anonymous Sign-Ins** is switched **ON** so new diners scanning table QRs can order without logging in.
