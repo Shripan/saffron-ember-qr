@@ -144,6 +144,10 @@
             <label>Service Charge (%)</label>
             <input class="input" type="number" step="0.5" min="0" max="30" name="serviceCharge" value="${state.settings.serviceCharge}" />
           </div>
+          <div class="field">
+            <label>Parcel Charge per Dish (${Store.esc(state.settings.currency)})</label>
+            <input class="input" type="number" step="1" min="0" max="1000" name="parcelCharge" value="${state.settings.parcelCharge ?? 20}" />
+          </div>
           <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
             <button type="submit" class="btn btn-dark">Save Settings</button>
           </div>
@@ -351,7 +355,8 @@
           tagline: String(fd.get('tagline') || '').trim(),
           currency: String(fd.get('currency') || '₹'),
           taxRate: Number(fd.get('taxRate') || 0),
-          serviceCharge: Number(fd.get('serviceCharge') || 0)
+          serviceCharge: Number(fd.get('serviceCharge') || 0),
+          parcelCharge: Math.max(0, Number(fd.get('parcelCharge') ?? 20))
         });
         App.toast('Restaurant settings saved!', 'sage');
       });
