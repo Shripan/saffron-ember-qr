@@ -242,7 +242,7 @@
 
     if (!isAnon) {
       const { data: prof } = await supabase
-        .from('staff_profiles')
+        .from('restaurant_staff')
         .select('user_id, email, display_name, role')
         .eq('user_id', user.id)
         .maybeSingle();
@@ -283,7 +283,7 @@
 
     // 2. Menu
     const { data: menuRows } = await supabase
-      .from('menu_items')
+      .from('restaurant_menu_items')
       .select('*')
       .order('category', { ascending: true })
       .order('name', { ascending: true });
@@ -308,7 +308,7 @@
 
     // 4. Orders (RLS automatically filters to customer_uid for diners, all for staff)
     const { data: ordRows } = await supabase
-      .from('orders')
+      .from('restaurant_orders')
       .select('*')
       .order('created_at', { ascending: false });
     if (Array.isArray(ordRows)) {
@@ -318,7 +318,7 @@
 
     // 5. Alerts
     const { data: alRows } = await supabase
-      .from('service_alerts')
+      .from('restaurant_service_alerts')
       .select('*')
       .order('created_at', { ascending: false });
     if (Array.isArray(alRows)) {
@@ -337,16 +337,16 @@
     const ch = supabase
       .channel('tableqr-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_config' }, () => loadAll())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => loadAll())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_menu_items' }, () => loadAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => { if (isStaff) loadAll(); })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, async (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_orders' }, async (payload) => {
         await loadAll();
         if (payload.eventType === 'INSERT' && isStaff && initialOrdersLoaded) {
           Store.playChime('order');
           if (global.App && global.App.toast) global.App.toast('New table order arrived in Kitchen!', 'accent');
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'service_alerts' }, async (payload) => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_service_alerts' }, async (payload) => {
         await loadAll();
         if (payload.eventType === 'INSERT' && isStaff && initialAlertsLoaded) {
           Store.playChime('alert');
@@ -362,7 +362,7 @@
     if (!supabase || !tableCode) return null;
     const code = String(tableCode).trim().toUpperCase();
     if (publicTableCache[code]) return publicTableCache[code];
-    const { data, error } = await supabase.rpc('get_public_table', { p_code: code });
+    const { data, error } = await supabase.rpc('get_public_restaurant_table', { p_code: code });
     if (!error && Array.isArray(data) && data[0]) {
       const t = { ...data[0], tableId: data[0].id };
       publicTableCache[code] = t;
@@ -412,17 +412,17 @@
     },
 
     async saveMenuItem(item) {
-      const { error } = await supabase.from('menu_items').upsert(toMenuRow(item));
+      const { error } = await supabase.from('restaurant_menu_items').upsert(toMenuRow(item));
       if (error) throw error;
     },
 
     async deleteMenuItem(id) {
-      const { error } = await supabase.from('menu_items').delete().eq('id', id);
+      const { error } = await supabase.from('restaurant_menu_items').delete().eq('id', id);
       if (error) throw error;
     },
 
     async createOrder(order) {
-      const { error } = await supabase.from('orders').insert({
+      const { error } = await supabase.from('restaurant_orders').insert({
         id: order.id,
         table_id: order.tableId,
         table_code: order.tableCode,
@@ -448,19 +448,19 @@
       if (patch.status != null) dbPatch.status = patch.status;
       if (patch.paid != null) dbPatch.paid = Boolean(patch.paid);
       if (patch.tipAmount != null) dbPatch.tip_amount = Number(patch.tipAmount);
-      const { error } = await supabase.from('orders').update(dbPatch).eq('id', orderId);
+      const { error } = await supabase.from('restaurant_orders').update(dbPatch).eq('id', orderId);
       if (error) throw error;
     },
 
     async settleTableBill(tableId, _orders, _alerts, tipAmount = 0) {
       const { error: oErr } = await supabase
-        .from('orders')
+        .from('restaurant_orders')
         .update({ paid: true, status: 'served', tip_amount: Number(tipAmount || 0), paid_at: new Date().toISOString() })
         .eq('table_id', tableId)
         .eq('paid', false);
       if (oErr) throw oErr;
       const { error: aErr } = await supabase
-        .from('service_alerts')
+        .from('restaurant_service_alerts')
         .update({ resolved: true })
         .eq('table_id', tableId)
         .eq('resolved', false);
@@ -468,7 +468,7 @@
     },
 
     async createAlert(alert) {
-      const { error } = await supabase.from('service_alerts').insert({
+      const { error } = await supabase.from('restaurant_service_alerts').insert({
         id: alert.id,
         table_id: alert.tableId,
         table_code: alert.tableCode,
@@ -483,7 +483,7 @@
     },
 
     async resolveAlert(alertId) {
-      const { error } = await supabase.from('service_alerts').update({ resolved: true }).eq('id', alertId);
+      const { error } = await supabase.from('restaurant_service_alerts').update({ resolved: true }).eq('id', alertId);
       if (error) throw error;
     }
   };
@@ -503,7 +503,7 @@
       seed.tables.map((t) => ({ id: t.id, code: t.code, name: t.name, zone: t.zone, seats: t.seats, token: t.token, active: true }))
     );
     if (tErr) throw tErr;
-    const { error: mErr } = await supabase.from('menu_items').upsert(seed.menu.map(toMenuRow));
+    const { error: mErr } = await supabase.from('restaurant_menu_items').upsert(seed.menu.map(toMenuRow));
     if (mErr) throw mErr;
     await loadAll();
   }
