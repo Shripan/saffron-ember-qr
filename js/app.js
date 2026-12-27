@@ -98,14 +98,16 @@
         : cs.staffMissing
           ? `
             <div class="card" style="padding:14px;background:var(--amber-soft);border-color:#f3cf80;">
-              <div class="fw-700 small" style="color:var(--amber);">Account created — add Staff role in Firestore</div>
-              <p class="xs muted" style="margin:6px 0;">To grant Kitchen/Admin access, create a document in Firebase Console → <strong>Firestore Database → staff</strong> with ID:</p>
-              <div class="flex gap-2 items-center">
-                <code class="table-url-chip" style="flex:1;">${Store.esc(cs.user?.uid || '')}</code>
-                <button class="btn btn-outline btn-sm" id="btn-copy-uid">Copy UID</button>
+              <div class="fw-700 small" style="color:var(--amber);">Account created — grant Staff role in Supabase SQL</div>
+              <p class="xs muted" style="margin:6px 0;">Paste &amp; run this in <strong>Supabase Dashboard → SQL Editor</strong>:</p>
+              <textarea readonly id="staff-sql-snippet" class="textarea mono" style="min-height:84px;font-size:0.74rem;margin-bottom:8px;">insert into public.staff_profiles (user_id, email, display_name, role)
+values ('${Store.esc(cs.user?.uid || '')}', '${Store.esc(cs.user?.email || '')}', 'Owner', 'admin')
+on conflict (user_id) do update set role = 'admin';</textarea>
+              <div class="flex gap-2 wrap">
+                <button class="btn btn-dark btn-sm" id="btn-copy-uid">Copy SQL</button>
+                <button class="btn btn-outline btn-sm" id="btn-staff-logout">Sign Out</button>
               </div>
-              <p class="xs muted" style="margin:6px 0 10px;">Set fields: <code>role: "admin"</code>, <code>email: "${Store.esc(cs.user?.email || '')}"</code>, <code>displayName: "Owner"</code>, <code>createdAt: &lt;timestamp&gt;</code>. Then click Sign Out &amp; Sign In again.</p>
-              <button class="btn btn-outline btn-sm" id="btn-staff-logout">Sign Out</button>
+              <p class="xs muted" style="margin:8px 0 0;">After running the SQL, click Sign Out &amp; Sign In again.</p>
             </div>`
           : `
             <div class="card" style="padding:14px;background:var(--surface-warm);">
@@ -129,7 +131,7 @@
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-head">
             <div class="flex items-center gap-2 wrap">
-              <h2 class="modal-title">Cloud Sync &amp; Staff Login</h2>
+              <h2 class="modal-title">Supabase SQL &amp; Staff Login</h2>
               ${statusBadge}
             </div>
             <button class="btn btn-ghost btn-icon" id="btn-close-cloud">✕</button>
@@ -140,10 +142,14 @@
             ${staffSection}
 
             <div class="field">
-              <label>Firebase Web App Config ${source === 'file' ? '(loaded from js/firebase-config.js)' : ''}</label>
-              <textarea id="fb-config-input" class="textarea mono" style="min-height:120px;font-size:0.78rem;" placeholder='Paste your firebaseConfig object from Firebase Console:\n{\n  apiKey: "...",\n  authDomain: "...",\n  projectId: "...",\n  storageBucket: "...",\n  messagingSenderId: "...",\n  appId: "..."\n}'></textarea>
+              <label>Supabase Project URL ${source === 'file' ? '(loaded from js/supabase-config.js)' : ''}</label>
+              <input id="sb-url-input" class="input mono" style="font-size:0.84rem;" placeholder="https://your-project-ref.supabase.co" value="${Store.esc(global.CloudSync.getActiveConfig().cfg?.url || '')}" />
+            </div>
+            <div class="field">
+              <label>Supabase Anon Public Key</label>
+              <textarea id="sb-key-input" class="textarea mono" style="min-height:80px;font-size:0.76rem;" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></textarea>
               <div class="xs muted">
-                See <strong>SETUP_FIREBASE.md</strong> for 3-minute setup (create project, enable Firestore + Anonymous &amp; Email Auth, publish <code>firestore.rules</code>).
+                Run <strong>supabase/schema.sql</strong> in Supabase SQL Editor, enable <strong>Anonymous Sign-Ins</strong> in Auth → Providers, then connect above. See <strong>SETUP_SUPABASE.md</strong> for full steps.
               </div>
             </div>
           </div>
@@ -153,7 +159,7 @@
             </div>
             <div class="flex gap-2">
               <button class="btn btn-outline" id="btn-close-cloud-2">Close</button>
-              <button class="btn btn-dark" id="btn-save-fb">Connect Firebase</button>
+              <button class="btn btn-dark" id="btn-save-fb">Connect Supabase</button>
             </div>
           </div>
         </div>
@@ -166,8 +172,9 @@
 
     host.querySelector('#btn-save-fb').addEventListener('click', () => {
       try {
-        const raw = host.querySelector('#fb-config-input').value;
-        global.CloudSync.saveConfigAndReload(raw);
+        const url = host.querySelector('#sb-url-input').value;
+        const key = host.querySelector('#sb-key-input').value;
+        global.CloudSync.saveConfigAndReload(url, key);
       } catch (err) {
         toast(err.message, 'accent');
       }
@@ -179,8 +186,9 @@
     const copyUid = host.querySelector('#btn-copy-uid');
     if (copyUid) {
       copyUid.addEventListener('click', () => {
-        navigator.clipboard?.writeText(cs.user?.uid || '')
-          .then(() => toast('Copied User UID to clipboard', 'sage'));
+        const sql = host.querySelector('#staff-sql-snippet')?.value || '';
+        navigator.clipboard?.writeText(sql)
+          .then(() => toast('Copied SQL snippet to clipboard', 'sage'));
       });
     }
 
@@ -199,7 +207,7 @@
           seedBtn.disabled = true;
           seedBtn.textContent = 'Uploading…';
           await global.CloudSync.seedToCloud();
-          toast('Uploaded restaurant settings, 8 tables & 12 dishes to Firestore!', 'sage');
+          toast('Uploaded restaurant settings, 8 tables & 12 dishes to Supabase!', 'sage');
           seedBtn.textContent = '✓ Uploaded!';
         } catch (err) {
           toast(err.message, 'accent');
@@ -230,7 +238,7 @@
             toast('Signing in…');
           } else {
             await global.CloudSync.registerStaffAccount(email, password);
-            toast('Account created! Add your UID to Firestore staff collection.', 'sage');
+            toast('Account created! Run the SQL snippet to grant Admin role.', 'sage');
           }
         } catch (err) {
           toast(err?.message || 'Authentication failed', 'accent');
@@ -275,7 +283,7 @@
       } else {
         syncPill.style.display = '';
         if (cs.mode === 'cloud') {
-          syncPill.innerHTML = `<span class="live-dot"></span> ${cs.staff ? `Staff (${Store.esc(cs.staff.role)})` : 'Cloud Live'}`;
+          syncPill.innerHTML = `<span class="live-dot"></span> ${cs.staff ? `Supabase · ${Store.esc(cs.staff.role)}` : 'Supabase Live'}`;
           syncPill.className = 'live-pill';
           syncPill.style.background = '';
           syncPill.style.color = '';
@@ -285,12 +293,12 @@
           syncPill.style.background = '';
           syncPill.style.color = '';
         } else if (cs.mode === 'error') {
-          syncPill.innerHTML = `⚠ Cloud Error`;
+          syncPill.innerHTML = `⚠ Supabase Error`;
           syncPill.className = 'live-pill';
           syncPill.style.background = 'var(--danger-soft)';
           syncPill.style.color = 'var(--danger)';
         } else {
-          syncPill.innerHTML = `<span class="live-dot" style="background:var(--amber);"></span> Local Demo · Connect Cloud`;
+          syncPill.innerHTML = `<span class="live-dot" style="background:var(--amber);"></span> Local Demo · Connect Supabase`;
           syncPill.className = 'live-pill';
           syncPill.style.background = 'var(--bg-alt)';
           syncPill.style.color = 'var(--ink-2)';
@@ -337,7 +345,7 @@
     const staffGateBanner = (cs.mode === 'cloud' && !cs.staff && route.view !== 'customer')
       ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin-bottom:18px;">
           <div class="flex items-center justify-between gap-2 wrap">
-            <span class="small fw-600" style="color:var(--amber);">🔒 Cloud mode is active — sign in with a Staff account to manage tables, kitchen orders, and menu live.</span>
+            <span class="small fw-600" style="color:var(--amber);">🔒 Supabase mode is active — sign in with a Staff account to manage tables, kitchen orders, and menu live.</span>
             <button class="btn btn-dark btn-sm" id="btn-open-login-banner">Staff Sign In</button>
           </div>
         </div>`
