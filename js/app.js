@@ -32,11 +32,24 @@
     if (qTable) {
       return {
         view: 'customer',
-        tableCode: qTable,
+        tableCode: qTable.trim().toUpperCase(),
         sig: searchParams.get('sig') || '',
         scanned: true
       };
     }
+
+    // Restore scanned table session if diner refreshed/clicked logo without query params
+    try {
+      const savedScan = JSON.parse(sessionStorage.getItem('tableqr_active_scan') || 'null');
+      if (savedScan && savedScan.tableCode) {
+        return {
+          view: 'customer',
+          tableCode: savedScan.tableCode,
+          sig: savedScan.sig || '',
+          scanned: true
+        };
+      }
+    } catch (_) {}
 
     // Default landing view: Dine-In Customer Menu website!
     const firstCode = Store.getState().tables[0]?.code || 'T-01';
@@ -269,12 +282,16 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const brandSub = document.querySelector('.brand-sub');
     if (brandSub) brandSub.textContent = isGuest ? 'Dine-In Table Menu' : 'Staff Portal · TableQR';
 
-    const activeTable = isGuest ? (Store.getTableByCode(route.tableCode) || state.tables[0]) : null;
+    const cachedPub = isGuest && global.CustomerView?.getCachedTable ? global.CustomerView.getCachedTable(route.tableCode) : null;
+    const activeTable = isGuest ? (cachedPub || Store.getTableByCode(route.tableCode) || {
+      code: route.tableCode,
+      name: route.tableCode ? `Table ${String(route.tableCode).replace(/^T-?0*/i, '') || route.tableCode}` : 'Table 1'
+    }) : null;
     const cartItems = activeTable ? Store.getCart(activeTable.code) : [];
     const cartCount = cartItems.reduce((s, c) => s + Number(c.qty || 1), 0);
 
     const brandLink = document.querySelector('.brand');
-    if (brandLink) brandLink.href = isGuest ? (window.location.hash || '#/') : '#/tables';
+    if (brandLink) brandLink.href = isGuest ? (window.location.search ? `${window.location.pathname}${window.location.search}` : (window.location.hash || '#/')) : '#/tables';
 
     const syncPill = document.getElementById('cloud-sync-btn');
     if (syncPill) {
@@ -318,7 +335,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       if (actionsEl && activeTable) {
         actionsEl.insertAdjacentHTML(
           'beforeend',
-          `<span id="guest-table-pill" class="header-table-badge">📍 ${Store.esc(activeTable.name)}</span>
+          `<span id="guest-table-pill" class="header-table-badge">📍 ${Store.esc(activeTable.name)}${route.scanned ? ` · ${Store.esc(activeTable.code)}` : ''}</span>
            <button type="button" id="guest-cart-pill" class="header-cart-btn">
              🛒 <span>${cartCount > 0 ? `Order (${cartCount})` : 'Tray'}</span>
            </button>`
