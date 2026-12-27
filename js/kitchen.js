@@ -1,0 +1,140 @@
+/**
+ * TableQR — Live Kitchen Display System (KDS) & Service Alerts
+ */
+(function (global) {
+  'use strict';
+
+  const ALERT_ICON = { waiter: '🔔', water: '💧', bill: '🧾' };
+
+  function renderKitchen(container) {
+    const state = Store.getState();
+    const activeAlerts = state.alerts.filter((a) => !a.resolved);
+    const activeOrders = state.orders.filter((o) => !o.paid);
+
+    const cols = [
+      { key: 'placed', title: 'New Orders', badge: 'badge-accent', next: 'preparing', nextLabel: 'Start Cooking →' },
+      { key: 'preparing', title: 'Preparing', badge: 'badge-amber', next: 'ready', nextLabel: 'Mark Ready ✓' },
+      { key: 'ready', title: 'Ready to Serve', badge: 'badge-sage', next: 'served', nextLabel: 'Mark Served' },
+      { key: 'served', title: 'Served (Open Tab)', badge: 'badge-neutral', next: null, nextLabel: null }
+    ];
+
+    const alertsHTML = activeAlerts.length
+      ? `<div class="alerts-banner">
+          <div class="flex items-center justify-between">
+            <strong class="small" style="color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Live Table Service Alerts (${activeAlerts.length})</strong>
+          </div>
+          ${activeAlerts.map((al) => `
+            <div class="alert-item">
+              <div class="flex items-center gap-2 wrap">
+                <span style="font-size:1.15rem;">${ALERT_ICON[al.type] || '🔔'}</span>
+                <span class="badge badge-dark mono">${Store.esc(al.tableCode)}</span>
+                <strong>${Store.esc(al.tableName)}</strong>
+                <span class="muted small">${Store.esc(al.message)}</span>
+                <span class="xs muted">· ${Store.timeAgo(al.createdAt)}</span>
+              </div>
+              <div class="flex gap-2">
+                ${al.type === 'bill' ? `<button class="btn btn-sage btn-sm" data-k-act="settle" data-table="${Store.esc(al.tableId)}">Settle Bill (${Store.formatMoney(Store.getTableOpenTotal(al.tableId))})</button>` : ''}
+                <button class="btn btn-outline btn-sm" data-k-act="resolve" data-id="${Store.esc(al.id)}">Done ✓</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>`
+      : '';
+
+    const boardHTML = cols.map((col) => {
+      const items = activeOrders.filter((o) => o.status === col.key);
+      return `
+        <section class="kds-col">
+          <div class="kds-col-head">
+            <span>${col.title}</span>
+            <span class="badge ${col.badge}">${items.length}</span>
+          </div>
+          ${items.length === 0
+            ? `<div class="small muted" style="text-align:center;padding:28px 10px;">No tickets</div>`
+            : items.map((ord) => {
+                const sub = Store.calcOrderSubtotal(ord);
+                return `
+                  <article class="order-ticket status-${ord.status}">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1">
+                        <span class="badge badge-dark mono">${Store.esc(ord.tableCode)}</span>
+                        <strong class="small">${Store.esc(ord.tableName)}</strong>
+                      </div>
+                      <span class="xs muted fw-600">#${ord.orderNo}</span>
+                    </div>
+                    <div class="xs muted" style="margin-top:4px;">
+                      ${Store.timeAgo(ord.createdAt)}${ord.guestName ? ` · ${Store.esc(ord.guestName)}` : ''}
+                    </div>
+                    <ul class="ticket-items">
+                      ${ord.items.map((it) => `
+                        <li>
+                          <div class="flex justify-between gap-2">
+                            <span><strong>${it.qty}×</strong> ${Store.esc(it.name)}</span>
+                          </div>
+                          ${(it.spice && it.spice !== 'Standard') || (it.addons && it.addons.length) || it.note
+                            ? `<div class="xs muted" style="margin-left:18px;">
+                                ${it.spice && it.spice !== 'Standard' ? `${Store.esc(it.spice)}` : ''}
+                                ${it.addons && it.addons.length ? ` · +${it.addons.map((a) => Store.esc(a.name)).join(', ')}` : ''}
+                                ${it.note ? ` · <em>"${Store.esc(it.note)}"</em>` : ''}
+                              </div>` : ''}
+                        </li>
+                      `).join('')}
+                    </ul>
+                    ${ord.note ? `<div class="xs" style="background:var(--amber-soft);color:var(--amber);padding:6px 8px;border-radius:8px;margin-bottom:9px;">📝 ${Store.esc(ord.note)}</div>` : ''}
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="small fw-700">${Store.formatMoney(sub)}</span>
+                      ${col.next
+                        ? `<button class="btn ${col.key === 'preparing' ? 'btn-sage' : 'btn-primary'} btn-sm" data-k-act="advance" data-id="${Store.esc(ord.id)}" data-status="${col.next}">${col.nextLabel}</button>`
+                        : `<button class="btn btn-outline btn-sm" data-k-act="settle" data-table="${Store.esc(ord.tableId)}">Close &amp; Pay Table</button>`
+                      }
+                    </div>
+                  </article>`;
+              }).join('')
+          }
+        </section>`;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Live Kitchen &amp; Service Board</h1>
+          <p class="page-subtitle">Orders sync instantly across tabs. Open any table QR in a second tab to watch orders appear live.</p>
+        </div>
+        <div class="flex gap-2 wrap">
+          <button class="btn btn-outline btn-sm" data-k-act="toggle-sound">
+            ${state.settings.soundEnabled ? '🔊 Sound On' : '🔇 Sound Off'}
+          </button>
+          <button class="btn btn-outline btn-sm" data-k-act="test-chime">Test Chime</button>
+        </div>
+      </div>
+
+      ${alertsHTML}
+
+      <div class="kds-grid">${boardHTML}</div>
+    `;
+
+    container.querySelectorAll('[data-k-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.kAct;
+        if (act === 'advance') {
+          Store.updateOrderStatus(btn.dataset.id, btn.dataset.status);
+          App.toast(`Order updated to "${btn.dataset.status}"`, 'sage');
+        } else if (act === 'resolve') {
+          Store.resolveAlert(btn.dataset.id);
+          App.toast('Service request marked done');
+        } else if (act === 'settle') {
+          Store.settleTableBill(btn.dataset.table, 0);
+          App.toast('Table tab settled & cleared!', 'sage');
+        } else if (act === 'toggle-sound') {
+          const cur = Store.getState().settings.soundEnabled;
+          Store.updateSettings({ soundEnabled: !cur });
+          App.toast(!cur ? 'Order chime enabled' : 'Order chime muted');
+        } else if (act === 'test-chime') {
+          Store.playChime('order');
+        }
+      });
+    });
+  }
+
+  global.KitchenView = { render: renderKitchen };
+})(window);
