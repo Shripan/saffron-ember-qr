@@ -100,7 +100,7 @@
             <div class="card" style="padding:14px;background:var(--amber-soft);border-color:#f3cf80;">
               <div class="fw-700 small" style="color:var(--amber);">Account created — grant Staff role in Supabase SQL</div>
               <p class="xs muted" style="margin:6px 0;">Paste &amp; run this in <strong>Supabase Dashboard → SQL Editor</strong>:</p>
-              <textarea readonly id="staff-sql-snippet" class="textarea mono" style="min-height:84px;font-size:0.74rem;margin-bottom:8px;">insert into public.staff_profiles (user_id, email, display_name, role)
+              <textarea readonly id="staff-sql-snippet" class="textarea mono" style="min-height:84px;font-size:0.74rem;margin-bottom:8px;">insert into public.restaurant_staff (user_id, email, display_name, role)
 values ('${Store.esc(cs.user?.uid || '')}', '${Store.esc(cs.user?.email || '')}', 'Owner', 'admin')
 on conflict (user_id) do update set role = 'admin';</textarea>
               <div class="flex gap-2 wrap">
