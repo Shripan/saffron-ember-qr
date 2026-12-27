@@ -324,8 +324,10 @@
   function getTableUrl(table) {
     let base = (state.settings.baseUrl || defaultBaseUrl()).trim();
     if (!base) base = defaultBaseUrl();
-    // Remove existing query/hash
     base = base.split('#')[0].split('?')[0];
+    if (!base.endsWith('/') && !base.toLowerCase().endsWith('.html')) {
+      base += '/';
+    }
     return `${base}?table=${encodeURIComponent(table.code)}&sig=${encodeURIComponent(table.token)}`;
   }
 
