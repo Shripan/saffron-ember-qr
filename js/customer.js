@@ -158,7 +158,7 @@
                   return `<div class="tracker-step ${cls}"><div class="tracker-bar"></div>${lbl}</div>`;
                 }).join('')}
               </div>
-              <div class="small muted">${meta.desc} · ${ord.items.map((it) => `${it.qty}× ${Store.esc(it.name)}${it.isParcel ? ' (📦 Parcel)' : ''}`).join(', ')}</div>
+              <div class="small muted">${meta.desc} · ${ord.items.map((it) => `${it.qty}× ${Store.esc(it.name)}${it.portion === 'half' ? ' (Half)' : ''}${it.isParcel ? ' (📦 Parcel)' : ''}`).join(', ')}</div>
             </div>`;
         }).join('')
       : '';
@@ -181,7 +181,7 @@
                 </div>
                 <div class="dish-meta">
                   <div>
-                    <div class="dish-price">${Store.formatMoney(item.price)}</div>
+                    <div class="dish-price">${Store.formatMoney(item.price)}${item.halfAvailable && item.halfPrice != null ? ` <span class="xs muted" style="font-weight:600;">· Half ${Store.formatMoney(item.halfPrice)}</span>` : ''}</div>
                     <div class="xs muted">${Store.esc(item.prepTime || '12 min')}</div>
                   </div>
                   ${!item.available
@@ -261,7 +261,10 @@
                       <h3 class="featured-title">${Store.esc(item.name)}</h3>
                     </div>
                     <div class="flex items-center justify-between gap-2">
-                      <span class="fw-700">${Store.formatMoney(item.price)}</span>
+                      <div>
+                        <span class="fw-700">${Store.formatMoney(item.price)}</span>
+                        ${item.halfAvailable && item.halfPrice != null ? `<div class="xs muted">Half ${Store.formatMoney(item.halfPrice)}</div>` : ''}
+                      </div>
                       <div class="flex gap-1">
                         <button class="btn btn-sm" style="background:var(--amber-soft);color:var(--amber);border:1px solid #f0cb7a;padding:5px 8px;" data-act="customize-parcel" data-id="${Store.esc(item.id)}" title="Order as Parcel">📦</button>
                         ${q > 0
@@ -365,10 +368,25 @@
               <div class="flex gap-3 items-center">
                 <div class="dish-media" style="width:88px;height:88px;">${dishImageHTML(item)}</div>
                 <div>
-                  <div class="fw-700" style="font-size:1.1rem;">${Store.formatMoney(item.price)}</div>
+                  <div class="fw-700" style="font-size:1.1rem;">${Store.formatMoney(item.price)}${item.halfAvailable && item.halfPrice != null ? ` <span class="small muted" style="font-weight:600;">· Half ${Store.formatMoney(item.halfPrice)}</span>` : ''}</div>
                   <p class="small muted" style="margin:4px 0 0;">${Store.esc(item.description)}</p>
                 </div>
               </div>
+
+              ${item.halfAvailable && item.halfPrice != null ? `
+                <div class="field">
+                  <label>Portion Size</label>
+                  <div class="flex gap-2 wrap">
+                    <label style="text-transform:none;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border:1.5px solid var(--line-strong);border-radius:12px;cursor:pointer;flex:1;justify-content:center;">
+                      <input type="radio" name="portion" value="full" checked />
+                      Full · ${Store.formatMoney(item.price)}
+                    </label>
+                    <label style="text-transform:none;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:8px 13px;border:1.5px solid #93c5fd;background:var(--blue-soft);color:var(--blue);border-radius:12px;cursor:pointer;flex:1;justify-content:center;">
+                      <input type="radio" name="portion" value="half" />
+                      Half · ${Store.formatMoney(item.halfPrice)}
+                    </label>
+                  </div>
+                </div>` : `<input type="hidden" name="portion" value="full" />`}
 
               <div class="field">
                 <label>Serving Option</label>
@@ -463,6 +481,7 @@
                           <div>
                             <div class="fw-700 flex items-center gap-1 wrap">
                               <span>${Store.esc(it.name)}</span>
+                              ${it.portion === 'half' ? `<span class="badge badge-blue" style="font-size:0.66rem;padding:1px 7px;">Half</span>` : ''}
                               ${it.isParcel ? `<span class="badge badge-amber" style="font-size:0.66rem;padding:1px 7px;">📦 Parcel${Number(it.parcelCharge || 0) > 0 ? ` +${Store.formatMoney(it.parcelCharge)}` : ''}</span>` : ''}
                             </div>
                             <div class="xs muted">
@@ -544,7 +563,7 @@
                       </div>
                       ${ord.items.map((it) => {
                         const unit = Store.getItemUnitPrice(it);
-                        return `<div class="flex justify-between small muted"><span>${it.qty}× ${Store.esc(it.name)}${it.isParcel ? ' (📦 Parcel)' : ''}</span><span>${Store.formatMoney(unit * it.qty)}</span></div>`;
+                        return `<div class="flex justify-between small muted"><span>${it.qty}× ${Store.esc(it.name)}${it.portion === 'half' ? ' (Half)' : ''}${it.isParcel ? ' (📦 Parcel)' : ''}</span><span>${Store.formatMoney(unit * it.qty)}</span></div>`;
                       }).join('')}
                     </div>
                   `).join('')}
@@ -742,11 +761,14 @@
       const submitBtn = cForm.querySelector('#cust-add-submit');
       const updateBtnPrice = () => {
         const qty = Number(qInp.value || 1);
+        const portion = cForm.querySelector('input[name="portion"]:checked')?.value || 'full';
+        const basePrice = portion === 'half' && item.halfAvailable && item.halfPrice != null ? Number(item.halfPrice) : Number(item.price);
         const isParcel = cForm.querySelector('input[name="serveMode"]:checked')?.value === 'parcel';
         const checked = Array.from(cForm.querySelectorAll('input[name="addon"]:checked')).map((el) => item.addons[Number(el.value)]);
         const adSum = checked.reduce((s, a) => s + Number(a.price || 0), 0);
-        const unit = Number(item.price) + adSum + (isParcel ? parcelFee : 0);
-        submitBtn.textContent = `${isParcel ? 'Add Parcel to' : 'Add to'} ${table.name} Order · ${Store.formatMoney(unit * qty)}`;
+        const unit = basePrice + adSum + (isParcel ? parcelFee : 0);
+        const lbl = portion === 'half' ? 'Half ' : '';
+        submitBtn.textContent = `${isParcel ? `Add ${lbl}Parcel to` : `Add ${lbl}to`} ${table.name} Order · ${Store.formatMoney(unit * qty)}`;
       };
       cForm.querySelector('#cust-q-minus').addEventListener('click', () => {
         const v = Math.max(1, Number(qInp.value) - 1);
@@ -758,10 +780,13 @@
       });
       cForm.querySelectorAll('input[name="addon"]').forEach((el) => el.addEventListener('change', updateBtnPrice));
       cForm.querySelectorAll('input[name="serveMode"]').forEach((el) => el.addEventListener('change', updateBtnPrice));
+      cForm.querySelectorAll('input[name="portion"]').forEach((el) => el.addEventListener('change', updateBtnPrice));
 
       cForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const fd = new FormData(cForm);
+        const portion = fd.get('portion') || 'full';
+        const unitBase = portion === 'half' && item.halfAvailable && item.halfPrice != null ? Number(item.halfPrice) : Number(item.price);
         const isParcel = fd.get('serveMode') === 'parcel';
         const spice = fd.get('spice') || 'Standard';
         const note = String(fd.get('note') || '').trim();
@@ -771,11 +796,11 @@
           .filter(Boolean);
 
         const cart = Store.getCart(table.code);
-        const sigKey = JSON.stringify({ id: item.id, isParcel, spice, note, a: selectedAddons.map((a) => a.name).sort() });
+        const sigKey = JSON.stringify({ id: item.id, portion, isParcel, spice, note, a: selectedAddons.map((a) => a.name).sort() });
         const existing = cart.find((c) => c.sigKey === sigKey);
         if (existing) existing.qty += qty;
         else cart.push({
-          sigKey, menuId: item.id, name: item.name, price: item.price,
+          sigKey, menuId: item.id, name: item.name, price: unitBase, portion,
           isParcel, parcelCharge: isParcel ? parcelFee : 0,
           spice, addons: selectedAddons, note, qty
         });
@@ -783,7 +808,7 @@
         Store.saveCart(table.code, cart);
         ui.customItemId = null;
         ui.customDefaultParcel = false;
-        App.toast(`Added ${qty}× ${item.name}${isParcel ? ' (📦 Parcel)' : ''} to ${table.name}`);
+        App.toast(`Added ${qty}× ${item.name}${portion === 'half' ? ' (Half)' : ''}${isParcel ? ' (📦 Parcel)' : ''} to ${table.name}`);
         rerender();
       });
     }
