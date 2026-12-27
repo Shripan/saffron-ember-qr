@@ -71,6 +71,7 @@
                           <div class="flex justify-between gap-2">
                             <span>
                               <strong>${it.qty}×</strong> ${Store.esc(it.name)}
+                              ${it.portion === 'half' ? `<span class="badge badge-blue" style="margin-left:5px;padding:1px 6px;font-size:0.65rem;">HALF</span>` : ''}
                               ${it.isParcel ? `<span class="badge badge-amber" style="margin-left:5px;padding:1px 6px;font-size:0.65rem;">📦 PARCEL</span>` : ''}
                             </span>
                           </div>
