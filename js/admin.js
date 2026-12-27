@@ -1,0 +1,277 @@
+/**
+ * TableQR — Menu Manager, Analytics & Restaurant Settings
+ */
+(function (global) {
+  'use strict';
+
+  const ui = {
+    editingId: null,
+    addOpen: false
+  };
+
+  function renderAdmin(container) {
+    const state = Store.getState();
+    const orders = state.orders;
+    const totalRev = orders.reduce((s, o) => s + Store.calcTotals(Store.calcOrderSubtotal(o)).total, 0);
+    const avgOrder = orders.length ? totalRev / orders.length : 0;
+    const soldOutCount = state.menu.filter((m) => !m.available).length;
+
+    const rows = state.menu.map((item) => `
+      <tr>
+        <td>
+          <div class="flex items-center gap-2">
+            <div class="mini-thumb">${global.DishArt ? global.DishArt.render(item) : Store.esc(item.emoji || '🍽️')}</div>
+            <div>
+              <div class="fw-700">${Store.esc(item.name)}</div>
+              <div class="xs muted">${item.veg ? 'Veg' : 'Non-Veg'}${item.spicy ? ' · Spicy' : ''}${item.chefPick ? " · Chef's Pick" : ''}</div>
+            </div>
+          </div>
+        </td>
+        <td><span class="badge badge-neutral">${Store.esc(item.category)}</span></td>
+        <td class="fw-700">${Store.formatMoney(item.price)}</td>
+        <td class="muted small">${Store.esc(item.prepTime || '12 min')}</td>
+        <td>
+          <label class="switch" title="Toggle In Stock / Sold Out">
+            <input type="checkbox" data-a-stock="${Store.esc(item.id)}" ${item.available ? 'checked' : ''} />
+            <span class="slider"></span>
+          </label>
+        </td>
+        <td style="text-align:right;">
+          <button class="btn btn-ghost btn-sm" data-a-act="edit" data-id="${Store.esc(item.id)}">Edit</button>
+          <button class="btn btn-ghost btn-sm" style="color:var(--danger)" data-a-act="del" data-id="${Store.esc(item.id)}">Delete</button>
+        </td>
+      </tr>
+    `).join('');
+
+    container.innerHTML = `
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">Menu &amp; Restaurant Settings</h1>
+          <p class="page-subtitle">Changes update every table's QR menu instantly.</p>
+        </div>
+        <div class="flex gap-2 wrap">
+          <button class="btn btn-outline" data-a-act="reset">↺ Reset Demo Data</button>
+          <button class="btn btn-primary" data-a-act="open-add">+ Add Dish</button>
+        </div>
+      </div>
+
+      <section class="stats-strip">
+        <div class="stat-card">
+          <div class="stat-label">Today's Revenue</div>
+          <div class="stat-value">${Store.formatMoney(totalRev)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Orders</div>
+          <div class="stat-value">${orders.length}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Avg Order Value</div>
+          <div class="stat-value">${Store.formatMoney(avgOrder)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Menu Items</div>
+          <div class="stat-value">${state.menu.length} <span class="xs muted">(${soldOutCount} sold out)</span></div>
+        </div>
+      </section>
+
+      <section class="card" style="padding:20px;margin-bottom:22px;">
+        <h2 style="font-family:var(--font-display);margin:0 0 14px;font-size:1.22rem;">Restaurant Profile &amp; Billing</h2>
+        <form id="settings-form" class="form-grid">
+          <div class="field">
+            <label>Restaurant Name</label>
+            <input class="input" name="restaurantName" value="${Store.esc(state.settings.restaurantName)}" required />
+          </div>
+          <div class="field">
+            <label>Currency Symbol</label>
+            <select class="select" name="currency">
+              ${[['₹', '₹ (INR)'], ['$', '$ (USD)'], ['€', '€ (EUR)'], ['£', '£ (GBP)'], ['AED ', 'AED']].map(([v, l]) =>
+                `<option value="${v}" ${state.settings.currency === v ? 'selected' : ''}>${l}</option>`
+              ).join('')}
+            </select>
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Tagline</label>
+            <input class="input" name="tagline" value="${Store.esc(state.settings.tagline)}" />
+          </div>
+          <div class="field">
+            <label>Tax Rate (%)</label>
+            <input class="input" type="number" step="0.5" min="0" max="40" name="taxRate" value="${state.settings.taxRate}" />
+          </div>
+          <div class="field">
+            <label>Service Charge (%)</label>
+            <input class="input" type="number" step="0.5" min="0" max="30" name="serviceCharge" value="${state.settings.serviceCharge}" />
+          </div>
+          <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-dark">Save Settings</button>
+          </div>
+        </form>
+      </section>
+
+      <h2 style="font-family:var(--font-display);margin:0 0 12px;font-size:1.26rem;">Menu Catalog</h2>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Dish</th>
+              <th>Category</th>
+              <th>Price</th>
+              <th>Prep</th>
+              <th>In Stock</th>
+              <th style="text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+
+      ${(ui.addOpen || ui.editingId) ? renderDishModal(state) : ''}
+    `;
+
+    bindAdminEvents(container);
+  }
+
+  function renderDishModal(state) {
+    const item = ui.editingId ? state.menu.find((m) => m.id === ui.editingId) : null;
+    return `
+      <div class="overlay" data-a-overlay="dish">
+        <div class="modal">
+          <div class="modal-head">
+            <h2 class="modal-title">${item ? 'Edit Dish' : 'Add New Dish'}</h2>
+            <button class="btn btn-ghost btn-icon" data-a-act="close">✕</button>
+          </div>
+          <form id="dish-form">
+            <div class="modal-body form-grid">
+              <div class="field" style="grid-column:1/-1;">
+                <label>Dish Name</label>
+                <input class="input" name="name" value="${Store.esc(item?.name || '')}" required placeholder="e.g., Smoked Paneer Tikka" />
+              </div>
+              <div class="field">
+                <label>Category</label>
+                <input class="input" name="category" value="${Store.esc(item?.category || 'Mains')}" list="cat-list" required />
+                <datalist id="cat-list">
+                  <option value="Starters"></option>
+                  <option value="Pizza"></option>
+                  <option value="Mains"></option>
+                  <option value="Drinks"></option>
+                  <option value="Desserts"></option>
+                </datalist>
+              </div>
+              <div class="field">
+                <label>Price (${Store.esc(state.settings.currency)})</label>
+                <input class="input" type="number" step="0.01" min="0" name="price" value="${item?.price ?? 350}" required />
+              </div>
+              <div class="field">
+                <label>Prep Time</label>
+                <input class="input" name="prepTime" value="${Store.esc(item?.prepTime || '15 min')}" />
+              </div>
+              <div class="field">
+                <label>Emoji Icon</label>
+                <input class="input" name="emoji" value="${Store.esc(item?.emoji || '🍽️')}" />
+              </div>
+              <div class="field" style="grid-column:1/-1;">
+                <label>Description</label>
+                <textarea class="textarea" name="description" required>${Store.esc(item?.description || '')}</textarea>
+              </div>
+              <div class="flex gap-4 wrap" style="grid-column:1/-1;">
+                <label class="flex items-center gap-2 small fw-600" style="text-transform:none;">
+                  <input type="checkbox" name="veg" ${(item ? item.veg : true) ? 'checked' : ''} /> Vegetarian
+                </label>
+                <label class="flex items-center gap-2 small fw-600" style="text-transform:none;">
+                  <input type="checkbox" name="spicy" ${item?.spicy ? 'checked' : ''} /> Spicy
+                </label>
+                <label class="flex items-center gap-2 small fw-600" style="text-transform:none;">
+                  <input type="checkbox" name="chefPick" ${item?.chefPick ? 'checked' : ''} /> Chef's Pick
+                </label>
+              </div>
+            </div>
+            <div class="modal-foot">
+              <button type="button" class="btn btn-outline" data-a-act="close">Cancel</button>
+              <button type="submit" class="btn btn-primary">${item ? 'Save Dish' : 'Add to Menu'}</button>
+            </div>
+          </form>
+        </div>
+      </div>`;
+  }
+
+  function bindAdminEvents(container) {
+    const rerender = () => renderAdmin(container);
+
+    container.querySelectorAll('[data-a-stock]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        Store.updateMenuItem(chk.dataset.aStock, { available: chk.checked });
+        App.toast(chk.checked ? 'Dish marked In Stock' : 'Dish marked Sold Out');
+      });
+    });
+
+    container.querySelectorAll('[data-a-overlay]').forEach((ov) =>
+      ov.addEventListener('click', (e) => {
+        if (e.target === ov) { ui.addOpen = false; ui.editingId = null; rerender(); }
+      })
+    );
+
+    container.querySelectorAll('[data-a-act]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.aAct;
+        if (act === 'open-add') { ui.addOpen = true; ui.editingId = null; rerender(); }
+        else if (act === 'edit') { ui.editingId = btn.dataset.id; ui.addOpen = false; rerender(); }
+        else if (act === 'close') { ui.addOpen = false; ui.editingId = null; rerender(); }
+        else if (act === 'del') {
+          Store.deleteMenuItem(btn.dataset.id);
+          App.toast('Dish removed from menu');
+        } else if (act === 'reset') {
+          if (confirm('Reset all tables, menu items, and orders to the demo dataset?')) {
+            Store.resetDemoData();
+            App.toast('Demo data restored', 'sage');
+          }
+        }
+      });
+    });
+
+    const settingsForm = container.querySelector('#settings-form');
+    if (settingsForm) {
+      settingsForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(settingsForm);
+        Store.updateSettings({
+          restaurantName: String(fd.get('restaurantName') || '').trim(),
+          tagline: String(fd.get('tagline') || '').trim(),
+          currency: String(fd.get('currency') || '₹'),
+          taxRate: Number(fd.get('taxRate') || 0),
+          serviceCharge: Number(fd.get('serviceCharge') || 0)
+        });
+        App.toast('Restaurant settings saved!', 'sage');
+      });
+    }
+
+    const dishForm = container.querySelector('#dish-form');
+    if (dishForm) {
+      dishForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const fd = new FormData(dishForm);
+        const payload = {
+          name: String(fd.get('name') || '').trim(),
+          category: String(fd.get('category') || 'Mains').trim(),
+          price: Number(fd.get('price') || 0),
+          prepTime: String(fd.get('prepTime') || '15 min').trim(),
+          emoji: String(fd.get('emoji') || '🍽️').trim(),
+          description: String(fd.get('description') || '').trim(),
+          veg: fd.get('veg') === 'on',
+          spicy: fd.get('spicy') === 'on',
+          chefPick: fd.get('chefPick') === 'on'
+        };
+        if (ui.editingId) {
+          Store.updateMenuItem(ui.editingId, payload);
+          App.toast('Dish updated', 'sage');
+        } else {
+          Store.addMenuItem(payload);
+          App.toast('New dish added to live menu!', 'sage');
+        }
+        ui.addOpen = false;
+        ui.editingId = null;
+        rerender();
+      });
+    }
+  }
+
+  global.AdminView = { render: renderAdmin };
+})(window);
