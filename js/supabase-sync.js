@@ -17,9 +17,15 @@
     user: null,         // { uid, email, isAnonymous }
     staff: null,        // { uid, email, role, displayName } | null
     staffMissing: false,
+    passwordRecovery: false,
     hasMenuData: true,
     hasTableData: true
   };
+
+  // Detect Supabase recovery link BEFORE the SDK clears the URL hash
+  if (typeof window !== 'undefined' && /type=recovery\b/i.test(window.location.hash + window.location.search)) {
+    status.passwordRecovery = true;
+  }
 
   let supabase = null;
   let realtimeChannels = [];
@@ -193,7 +199,12 @@
 
       Store.attachCloud(cloudAdapter);
 
-      supabase.auth.onAuthStateChange((_event, session) => {
+      supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          status.passwordRecovery = true;
+          status.mode = 'cloud';
+          emitStatus();
+        }
         handleSession(session);
       });
 
@@ -568,10 +579,29 @@
 
   async function resetStaffPassword(email) {
     if (!supabase) throw new Error('Connect Supabase first.');
+    // Omit hash fragment so Supabase doesn't produce a double-hash (#/login#access_token=...)
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: window.location.origin + window.location.pathname + '#/login'
+      redirectTo: window.location.origin + window.location.pathname
     });
     if (error) throw error;
+  }
+
+  async function updateStaffPassword(newPassword) {
+    if (!supabase) throw new Error('Connect Supabase first.');
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+    status.passwordRecovery = false;
+    try {
+      if (window.location.hash && window.location.hash.includes('access_token=')) {
+        window.history.replaceState(null, '', window.location.pathname + '#/admin');
+      }
+    } catch (_) {}
+    emitStatus();
+  }
+
+  function clearPasswordRecovery() {
+    status.passwordRecovery = false;
+    emitStatus();
   }
 
   global.CloudSync = {
@@ -584,6 +614,8 @@
     signInStaff,
     registerStaffAccount,
     resetStaffPassword,
+    updateStaffPassword,
+    clearPasswordRecovery,
     signOutStaff,
     seedToCloud,
     saveConfigAndReload,
