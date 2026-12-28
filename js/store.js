@@ -43,6 +43,14 @@
         taxRate: 5,
         serviceCharge: 5,
         parcelCharge: 20,
+        upiId: '',
+        upiName: '',
+        whatsappNumber: '',
+        promoCode: '',
+        promoDiscountPct: 0,
+        promoMinOrder: 0,
+        freeParcelOver: 0,
+        specialBanner: '',
         baseUrl: defaultBaseUrl(),
         soundEnabled: true,
         accent: '#c84b31',
@@ -320,15 +328,29 @@
     }, 0);
   }
 
-  function calcTotals(subtotal) {
-    const tax = (subtotal * Number(state.settings.taxRate || 0)) / 100;
-    const service = (subtotal * Number(state.settings.serviceCharge || 0)) / 100;
+  function calcTotals(subtotal, discountAmount = 0) {
+    const netSub = Math.max(0, Number(subtotal || 0) - Number(discountAmount || 0));
+    const tax = (netSub * Number(state.settings.taxRate || 0)) / 100;
+    const service = (netSub * Number(state.settings.serviceCharge || 0)) / 100;
     return {
-      subtotal,
+      subtotal: Number(subtotal || 0),
+      discount: Math.max(0, Number(discountAmount || 0)),
+      netSubtotal: netSub,
       tax,
       service,
-      total: subtotal + tax + service
+      total: netSub + tax + service
     };
+  }
+
+  function calcPromoDiscount(subtotal, enteredCode) {
+    const s = state.settings;
+    const code = String(s.promoCode || '').trim().toUpperCase();
+    const pct = Number(s.promoDiscountPct || 0);
+    const minOrd = Number(s.promoMinOrder || 0);
+    if (!code || pct <= 0) return { applied: false, amount: 0, code: '' };
+    const matches = enteredCode && String(enteredCode).trim().toUpperCase() === code;
+    if (!matches || subtotal < minOrd) return { applied: false, amount: 0, code };
+    return { applied: true, amount: Math.round((subtotal * pct) / 100), code, pct };
   }
 
   function getTableUrl(table) {
@@ -350,16 +372,17 @@
     const activeAlerts = state.alerts.filter((a) => a.tableId === tableId && !a.resolved);
     if (activeAlerts.some((a) => a.type === 'bill')) return { key: 'bill', label: 'Bill Requested', cls: 'badge-amber' };
     if (activeAlerts.length > 0) return { key: 'alert', label: 'Waiter Called', cls: 'badge-accent' };
-    const activeOrders = state.orders.filter((o) => o.tableId === tableId && !o.paid);
+    const activeOrders = state.orders.filter((o) => o.tableId === tableId && !o.paid && !o.cancelled);
     if (activeOrders.some((o) => o.status === 'ready')) return { key: 'ready', label: 'Order Ready', cls: 'badge-sage' };
     if (activeOrders.length > 0) return { key: 'occupied', label: 'Occupied', cls: 'badge-blue' };
     return { key: 'available', label: 'Available', cls: 'badge-neutral' };
   }
 
   function getTableOpenTotal(tableId) {
-    const orders = state.orders.filter((o) => o.tableId === tableId && !o.paid);
+    const orders = state.orders.filter((o) => o.tableId === tableId && !o.paid && !o.cancelled);
     const sub = orders.reduce((s, o) => s + calcOrderSubtotal(o), 0);
-    return calcTotals(sub).total;
+    const disc = orders.reduce((s, o) => s + Number(o.discountAmount || 0), 0);
+    return calcTotals(sub, disc).total;
   }
 
   // Cart storage per table (kept in localStorage separately so drafts don't clobber kitchen)
@@ -406,7 +429,7 @@
     },
     subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
     esc, uid, randToken, formatMoney, timeAgo,
-    calcOrderSubtotal, getItemUnitPrice, calcTotals,
+    calcOrderSubtotal, getItemUnitPrice, calcTotals, calcPromoDiscount,
     getTableUrl, getTableByCode, getTableStatus, getTableOpenTotal,
     getCart, saveCart, playChime,
 
@@ -525,9 +548,10 @@
       commit('menu');
     },
 
-    placeOrder({ table, tableToken, guestName, note, items }) {
+    placeOrder({ table, tableToken, guestName, note, items, promoCode, discountAmount }) {
       const sub = items.reduce((s, it) => s + getItemUnitPrice(it) * Number(it.qty || 1), 0);
-      const totals = calcTotals(sub);
+      const disc = Math.max(0, Number(discountAmount || 0));
+      const totals = calcTotals(sub, disc);
       const orderNo = isCloudLive() ? nextCloudOrderNo() : state.settings.nextOrderNo++;
       const order = {
         id: uid('ord'),
@@ -542,6 +566,10 @@
         createdAt: Date.now(),
         updatedAt: Date.now(),
         paid: false,
+        cancelled: false,
+        cancelReason: '',
+        promoCode: promoCode || '',
+        discountAmount: totals.discount,
         subtotal: totals.subtotal,
         tax: totals.tax,
         service: totals.service,
@@ -555,6 +583,25 @@
       }
       commit('new-order', 'order');
       return order;
+    },
+
+    cancelOrder(orderId, reason, actorEmail) {
+      const ord = state.orders.find((o) => o.id === orderId);
+      if (!ord) return;
+      ord.cancelled = true;
+      ord.cancelReason = String(reason || 'Cancelled by staff').trim();
+      ord.cancelledAt = Date.now();
+      ord.cancelledBy = actorEmail || 'admin';
+      ord.updatedAt = Date.now();
+      if (isCloudLive() && cloud.isStaff()) {
+        runCloud(cloud.updateOrder(orderId, {
+          cancelled: true,
+          cancelReason: ord.cancelReason,
+          cancelledAt: new Date().toISOString(),
+          cancelledBy: ord.cancelledBy
+        }));
+      }
+      commit('order-cancelled');
     },
 
     updateOrderStatus(orderId, status) {
