@@ -140,6 +140,7 @@
           </div>
           <div class="modal-body">
             <div class="standee-card">
+              ${state.settings.logoUrl ? `<img src="${Store.esc(state.settings.logoUrl)}" alt="" style="width:52px;height:52px;border-radius:14px;object-fit:cover;margin:0 auto 8px;display:block;border:1px solid var(--line);" />` : ''}
               <div style="font-family:var(--font-display);font-size:1.35rem;font-weight:700;">${Store.esc(state.settings.restaurantName)}</div>
               <div class="xs muted" style="letter-spacing:0.08em;text-transform:uppercase;margin-top:2px;">Table QR Ordering</div>
               <div style="margin-top:12px;">
