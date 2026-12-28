@@ -390,13 +390,8 @@ a { color: inherit; text-decoration: none; }
   gap: 14px;
 }
 
-/* Customer Mode Hero — 3D Parallax Card */
+/* Customer Mode Hero — Rock-solid, flicker-free GPU layer */
 .customer-banner {
-  --rx: 0deg;
-  --ry: 0deg;
-  --mx: 50%;
-  --my: 50%;
-  --lift: 0px;
   background: linear-gradient(135deg, #211915 0%, #3a271d 100%);
   color: #faf6f0;
   border-radius: var(--radius-lg);
@@ -404,30 +399,9 @@ a { color: inherit; text-decoration: none; }
   margin-bottom: 18px;
   position: relative;
   overflow: hidden;
-  box-shadow: 0 22px 44px -18px rgba(31, 24, 20, 0.45);
-  transform-style: preserve-3d;
-  transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry)) translate3d(0, calc(var(--lift) * -0.5), 0);
-  transition: transform 0.5s var(--ease-smooth);
-  will-change: transform;
-  animation: hero3dIn 0.65s var(--ease-smooth) both;
-}
-
-.customer-banner.is-tilting {
-  transition: transform 0.08s linear;
-}
-
-.customer-banner::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(420px circle at var(--mx) var(--my), rgba(255, 224, 198, 0.14), transparent 55%);
-  opacity: 0;
-  transition: opacity 0.3s var(--ease-smooth);
-  pointer-events: none;
-}
-
-.customer-banner.is-tilting::before {
-  opacity: 1;
+  box-shadow: 0 22px 44px -18px rgba(31, 24, 20, 0.42);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
 }
 
 .customer-banner::after {
@@ -438,26 +412,8 @@ a { color: inherit; text-decoration: none; }
   width: 260px;
   height: 260px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(200, 75, 49, 0.42), transparent 70%);
+  background: radial-gradient(circle, rgba(200, 75, 49, 0.4), transparent 70%);
   pointer-events: none;
-  animation: orbFloat 7s ease-in-out infinite alternate;
-  will-change: transform;
-}
-
-@keyframes hero3dIn {
-  from {
-    opacity: 0;
-    transform: perspective(1100px) rotateX(7deg) translate3d(0, 18px, -24px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: perspective(1100px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
-  }
-}
-
-@keyframes orbFloat {
-  from { transform: translate3d(0, 0, 0) scale(1); }
-  to { transform: translate3d(-24px, 18px, 0) scale(1.12); }
 }
 
 .table-pill-hero {
@@ -658,6 +614,8 @@ a { color: inherit; text-decoration: none; }
   overflow: hidden;
   contain: layout style;
   transform-style: preserve-3d;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translate3d(0, calc(var(--lift) * -1), 0);
   transition: transform 0.42s var(--ease-smooth), border-color 0.2s var(--ease-smooth);
   box-shadow: 0 6px 18px -8px rgba(31, 24, 20, 0.14);
@@ -1397,6 +1355,8 @@ a { color: inherit; text-decoration: none; }
   scroll-snap-align: start;
   contain: layout style;
   transform-style: preserve-3d;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translate3d(0, calc(var(--lift) * -1), 0);
   transition: transform 0.44s var(--ease-smooth), border-color 0.2s var(--ease-smooth);
   box-shadow: 0 10px 26px -12px rgba(31, 24, 20, 0.22);
