@@ -16,6 +16,7 @@
     projectId: '',
     user: null,         // { uid, email, isAnonymous }
     staff: null,        // { uid, email, role, displayName } | null
+    staffList: [],      // Populated only for Admin users
     staffMissing: false,
     passwordRecovery: false,
     hasMenuData: true,
@@ -319,7 +320,7 @@
       }
     }
 
-    // 3. Tables (staff only)
+    // 3. Tables & Staff Directory (staff sees tables; only Admin sees all staff list)
     if (isStaff) {
       const { data: tblRows } = await supabase
         .from('restaurant_tables')
@@ -328,6 +329,11 @@
       if (Array.isArray(tblRows)) {
         status.hasTableData = tblRows.length > 0;
         Store.hydrateFromCloud({ tables: tblRows.map(fromTableRow) }, 'cloud-tables');
+      }
+      if (status.staff?.role === 'admin') {
+        await fetchStaffList();
+      } else {
+        status.staffList = [];
       }
     }
 
@@ -382,6 +388,55 @@
       .subscribe();
 
     realtimeChannels.push(ch);
+  }
+
+  async function fetchStaffList() {
+    if (!supabase || status.staff?.role !== 'admin') {
+      status.staffList = [];
+      return [];
+    }
+    const { data, error } = await supabase
+      .from('restaurant_staff')
+      .select('user_id, email, display_name, role, created_at')
+      .order('created_at', { ascending: true });
+    if (!error && Array.isArray(data)) {
+      status.staffList = data.map((r) => ({
+        userId: r.user_id,
+        email: r.email,
+        displayName: r.display_name || r.email,
+        role: r.role,
+        createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+      }));
+      emitStatus();
+      if (global.App && global.App.render) global.App.render();
+    }
+    return status.staffList;
+  }
+
+  async function saveStaffMember({ userId, email, displayName, role }) {
+    if (!supabase || status.staff?.role !== 'admin') {
+      throw new Error('Only Admin can manage staff accounts.');
+    }
+    const { error } = await supabase.from('restaurant_staff').upsert({
+      user_id: String(userId || '').trim(),
+      email: String(email || '').trim().toLowerCase(),
+      display_name: String(displayName || '').trim() || 'Staff',
+      role: role === 'admin' ? 'admin' : 'kitchen'
+    });
+    if (error) throw error;
+    await fetchStaffList();
+  }
+
+  async function removeStaffMember(userId) {
+    if (!supabase || status.staff?.role !== 'admin') {
+      throw new Error('Only Admin can remove staff accounts.');
+    }
+    if (userId === status.user?.uid) {
+      throw new Error('You cannot remove your own Admin account.');
+    }
+    const { error } = await supabase.from('restaurant_staff').delete().eq('user_id', userId);
+    if (error) throw error;
+    await fetchStaffList();
   }
 
   async function fetchPublicTable(tableCode) {
@@ -651,6 +706,9 @@
     getActiveConfig,
     onStatus: (fn) => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     fetchPublicTable,
+    fetchStaffList,
+    saveStaffMember,
+    removeStaffMember,
     uploadDishImage,
     uploadBrandingLogo,
     signInStaff,
