@@ -240,10 +240,111 @@
         </table>
       </div>
 
+      ${renderStaffDirectorySection()}
+
       ${(ui.addOpen || ui.editingId) ? renderDishModal(state) : ''}
     `;
 
     bindAdminEvents(container);
+  }
+
+  function renderStaffDirectorySection() {
+    const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null, staffList: [] };
+    // Strictly Admin-only: hidden from kitchen staff and non-admins
+    if (cs.mode === 'cloud' && cs.staff?.role !== 'admin') return '';
+
+    const list = cs.mode === 'cloud' ? (cs.staffList || []) : [];
+    const myUid = cs.user?.uid || '';
+
+    const staffRows = list.length
+      ? list.map((m) => {
+          const isMe = m.userId === myUid;
+          const shortUid = m.userId ? `${m.userId.slice(0, 8)}…${m.userId.slice(-4)}` : '—';
+          const joined = m.createdAt ? new Date(m.createdAt).toLocaleDateString() : '—';
+          return `
+            <tr>
+              <td>
+                <div class="fw-700">${Store.esc(m.displayName)}${isMe ? ` <span class="badge badge-sage" style="font-size:0.65rem;margin-left:4px;">You</span>` : ''}</div>
+                <div class="xs muted">${Store.esc(m.email)}</div>
+              </td>
+              <td>
+                <span class="badge ${m.role === 'admin' ? 'badge-dark' : 'badge-blue'}">${m.role === 'admin' ? '👑 Admin' : '🍳 Kitchen'}</span>
+              </td>
+              <td>
+                <code class="xs mono muted" title="${Store.esc(m.userId)}">${Store.esc(shortUid)}</code>
+              </td>
+              <td class="xs muted">${Store.esc(joined)}</td>
+              <td style="text-align:right;">
+                ${isMe
+                  ? `<span class="xs muted">Current Admin</span>`
+                  : `<div class="flex gap-1 items-center" style="justify-content:flex-end;">
+                      <select class="select" data-s-role="${Store.esc(m.userId)}" data-s-email="${Store.esc(m.email)}" data-s-name="${Store.esc(m.displayName)}" style="width:auto;padding:4px 8px;font-size:0.78rem;">
+                        <option value="kitchen" ${m.role === 'kitchen' ? 'selected' : ''}>Kitchen</option>
+                        <option value="admin" ${m.role === 'admin' ? 'selected' : ''}>Admin</option>
+                      </select>
+                      <button class="btn btn-ghost btn-sm" style="color:var(--danger)" data-s-remove="${Store.esc(m.userId)}">Remove</button>
+                    </div>`
+                }
+              </td>
+            </tr>`;
+        }).join('')
+      : `<tr><td colspan="5" style="text-align:center;padding:24px;" class="small muted">No staff accounts found yet.</td></tr>`;
+
+    return `
+      <section style="margin-top:28px;">
+        <div class="flex items-end justify-between gap-2 wrap" style="margin-bottom:12px;">
+          <div>
+            <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Staff &amp; Admin Team <span class="badge badge-dark" style="vertical-align:middle;margin-left:6px;font-size:0.68rem;">Admin Only</span></h2>
+            <p class="small muted" style="margin:2px 0 0;">All authorized Kitchen Staff &amp; Admins who can access Settings, Table QR Studio, and the Kitchen Board.</p>
+          </div>
+          <span class="badge badge-neutral">${list.length} ${list.length === 1 ? 'member' : 'members'}</span>
+        </div>
+
+        <div class="data-table-wrap" style="margin-bottom:16px;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Staff Member</th>
+                <th>Role</th>
+                <th>User UID</th>
+                <th>Added</th>
+                <th style="text-align:right;">Manage</th>
+              </tr>
+            </thead>
+            <tbody>${staffRows}</tbody>
+          </table>
+        </div>
+
+        <div class="card" style="padding:18px 20px;">
+          <h3 style="font-family:var(--font-display);margin:0 0 6px;font-size:1.05rem;">Approve / Add New Staff Member</h3>
+          <p class="xs muted" style="margin:0 0 12px;">Have the staff member create an account on <strong>#/login → Create Account</strong>, copy their <strong>User UID</strong>, and paste it below to approve them instantly.</p>
+          <form id="add-staff-form" class="form-grid">
+            <div class="field">
+              <label>User UID (from Pending Approval)</label>
+              <input class="input mono" name="userId" required placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="font-size:0.82rem;" />
+            </div>
+            <div class="field">
+              <label>Email Address</label>
+              <input class="input" type="email" name="email" required placeholder="kitchen@restaurant.com" />
+            </div>
+            <div class="field">
+              <label>Full Name</label>
+              <input class="input" name="displayName" required placeholder="e.g., Rahul Sharma" />
+            </div>
+            <div class="field">
+              <label>Role</label>
+              <select class="select" name="role">
+                <option value="kitchen">Kitchen Staff (Orders &amp; Alerts)</option>
+                <option value="admin">Admin / Owner (Full Access)</option>
+              </select>
+            </div>
+            <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary btn-sm">+ Approve &amp; Add Staff</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    `;
   }
 
   function renderDishModal(state) {
@@ -542,6 +643,59 @@
         } catch (err) {
           App.toast(err?.message || 'Failed to save logo', 'accent');
           if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Website Settings'; }
+        }
+      });
+    }
+
+    // Admin-only Staff Management actions
+    container.querySelectorAll('[data-s-role]').forEach((sel) => {
+      sel.addEventListener('change', async () => {
+        try {
+          await global.CloudSync.saveStaffMember({
+            userId: sel.dataset.sRole,
+            email: sel.dataset.sEmail,
+            displayName: sel.dataset.sName,
+            role: sel.value
+          });
+          App.toast(`Updated ${sel.dataset.sName} to ${sel.value}`, 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to update role', 'accent');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-s-remove]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Revoke staff access for this account? They will no longer be able to open Settings or Kitchen Board.')) return;
+        try {
+          await global.CloudSync.removeStaffMember(btn.dataset.sRemove);
+          App.toast('Staff access revoked', 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to remove staff', 'accent');
+        }
+      });
+    });
+
+    const addStaffForm = container.querySelector('#add-staff-form');
+    if (addStaffForm) {
+      addStaffForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(addStaffForm);
+        const btn = addStaffForm.querySelector('button[type="submit"]');
+        try {
+          if (btn) { btn.disabled = true; btn.textContent = 'Approving…'; }
+          await global.CloudSync.saveStaffMember({
+            userId: String(fd.get('userId') || ''),
+            email: String(fd.get('email') || ''),
+            displayName: String(fd.get('displayName') || ''),
+            role: String(fd.get('role') || 'kitchen')
+          });
+          addStaffForm.reset();
+          App.toast('Staff member approved and added!', 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to add staff member (check UUID format)', 'accent');
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = '+ Approve & Add Staff'; }
         }
       });
     }
