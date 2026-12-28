@@ -540,12 +540,46 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
   }
 
+  function applyBranding(settings) {
+    const name = settings.restaurantName || 'Saffron & Ember';
+    const logoUrl = settings.logoUrl || '';
+    const accent = settings.accent || '#c84b31';
+
+    document.documentElement.style.setProperty('--accent', accent);
+    document.title = `${name} — Dine-In Table Ordering`;
+
+    const nameEl = document.getElementById('nav-brand-name');
+    if (nameEl) nameEl.textContent = name;
+
+    const markEl = document.getElementById('brand-initial');
+    if (markEl) {
+      if (logoUrl && (logoUrl.startsWith('http') || logoUrl.startsWith('data:image/'))) {
+        markEl.innerHTML = `<img src="${Store.esc(logoUrl)}" alt="${Store.esc(name)} logo" />`;
+      } else {
+        markEl.textContent = name.charAt(0).toUpperCase();
+      }
+    }
+
+    // Update browser tab favicon dynamically when a custom logo is set
+    let fav = document.querySelector('link[rel="icon"]');
+    if (logoUrl && (logoUrl.startsWith('http') || logoUrl.startsWith('data:image/'))) {
+      if (!fav) {
+        fav = document.createElement('link');
+        fav.rel = 'icon';
+        document.head.appendChild(fav);
+      }
+      fav.href = logoUrl;
+    }
+  }
+
   function render() {
     const appEl = document.getElementById('app');
     const mainEl = document.getElementById('main-view');
     const state = Store.getState();
     const route = parseRoute();
     const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null };
+
+    applyBranding(state.settings);
 
     // Always prioritize Password Recovery screen when coming from a Supabase reset email link
     if (cs.passwordRecovery || route.view === 'recovery') {
@@ -590,9 +624,6 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       ui.redirectAfterLogin = window.location.hash || '#/admin';
     }
     document.body.classList.toggle('staff-mode', !isGuest && isStaffAuthed);
-
-    document.getElementById('nav-brand-name').textContent = state.settings.restaurantName;
-    document.getElementById('brand-initial').textContent = (state.settings.restaurantName || 'S').charAt(0).toUpperCase();
     const brandSub = document.querySelector('.brand-sub');
     if (brandSub) brandSub.textContent = isGuest ? 'Dine-In Table Menu' : (staffLocked ? 'Staff & Admin Login' : `Staff Portal · ${cs.staff.role.toUpperCase()}`);
 
