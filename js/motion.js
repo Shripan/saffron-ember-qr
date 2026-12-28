@@ -15,6 +15,7 @@
   let activeCard = null;
   let rafId = 0;
   let pendingState = null;
+  let initialBatchDone = false;
 
   function ensureObserver() {
     if (observer || prefersReduced || typeof IntersectionObserver === 'undefined') return;
@@ -119,17 +120,18 @@
     const featured = document.querySelectorAll('.featured-card');
     featured.forEach((el, i) => {
       bind3DCard(el, 8, 8);
-      applyReveal(el, Math.min(i, 5) * 45);
+      if (!initialBatchDone) applyReveal(el, Math.min(i, 5) * 45);
     });
 
     const dishes = document.querySelectorAll('.dish-card');
     dishes.forEach((el, i) => {
       bind3DCard(el, 5.5, 5);
-      applyReveal(el, Math.min(i, 8) * 32);
+      if (!initialBatchDone) applyReveal(el, Math.min(i, 8) * 32);
     });
 
-    const hero = document.querySelector('.customer-banner');
-    if (hero) bind3DCard(hero, 3.2, 4);
+    if (featured.length > 0 || dishes.length > 0) {
+      initialBatchDone = true;
+    }
   }
 
   function init() {
