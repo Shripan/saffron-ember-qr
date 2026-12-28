@@ -32,7 +32,7 @@
       const url = Store.getTableUrl(table);
       const status = Store.getTableStatus(table.id);
       const openTotal = Store.getTableOpenTotal(table.id);
-      const qrSvg = QRCodeGen.toSVG(url, { size: 170, margin: 2, color: '#1F1814', ecLevel: 'M' });
+      const qrSvg = QRCodeGen.toSVG(url, { size: 170, margin: 2, color: '#1F1814', ecLevel: 'M', logoUrl: state.settings.logoUrl || '' });
       const hasAlert = status.key === 'alert' || status.key === 'bill';
 
       return `
@@ -130,7 +130,7 @@
     const table = state.tables.find((t) => t.id === tableId);
     if (!table) return '';
     const url = Store.getTableUrl(table);
-    const svg = QRCodeGen.toSVG(url, { size: 220, margin: 2, color: '#1F1814', ecLevel: 'M' });
+    const svg = QRCodeGen.toSVG(url, { size: 220, margin: 2, color: '#1F1814', ecLevel: 'M', logoUrl: state.settings.logoUrl || '' });
     return `
       <div class="overlay" data-t-overlay="standee">
         <div class="modal" role="dialog" aria-modal="true">
@@ -351,7 +351,7 @@
           App.toast('Updated QR base URL for every table', 'sage');
         } else if (act === 'dl-svg') {
           const t = state.tables.find((x) => x.id === btn.dataset.id);
-          const svg = QRCodeGen.toSVG(Store.getTableUrl(t), { size: 600, margin: 3, color: '#1F1814', ecLevel: 'M' });
+          const svg = QRCodeGen.toSVG(Store.getTableUrl(t), { size: 600, margin: 3, color: '#1F1814', ecLevel: 'M', logoUrl: state.settings.logoUrl || '' });
           downloadFile(svg, `${t.code}-QR.svg`, true);
           App.toast(`Downloaded ${t.code}-QR.svg`, 'sage');
         } else if (act === 'dl-png') {
@@ -376,7 +376,7 @@
               <div style="font-size:11px;letter-spacing:0.1em;color:#666;">TABLE QR ORDERING</div>
               <div class="print-table-pill">${Store.esc(t.name.toUpperCase())}</div>
               <div style="font-size:12px;color:#555;">${Store.esc(t.zone)} • ${t.seats} Seats • ${Store.esc(t.code)}</div>
-              <div>${QRCodeGen.toSVG(url, { size: 280, margin: 2, color: '#1F1814', ecLevel: 'M' })}</div>
+              <div>${QRCodeGen.toSVG(url, { size: 280, margin: 2, color: '#1F1814', ecLevel: 'M', logoUrl: state.settings.logoUrl || '' })}</div>
               <div class="print-cta">Scan with your phone camera to order</div>
               <div class="print-url">${Store.esc(url)}</div>
             </div>
@@ -389,7 +389,7 @@
                 <div class="print-brand">${Store.esc(state.settings.restaurantName)}</div>
                 <div class="print-table-pill">${Store.esc(t.name)} · ${Store.esc(t.code)}</div>
                 <div style="font-size:11px;color:#555;">${Store.esc(t.zone)} • ${t.seats} Seats</div>
-                <div>${QRCodeGen.toSVG(url, { size: 190, margin: 2, color: '#1F1814', ecLevel: 'M' })}</div>
+                <div>${QRCodeGen.toSVG(url, { size: 190, margin: 2, color: '#1F1814', ecLevel: 'M', logoUrl: state.settings.logoUrl || '' })}</div>
                 <div class="print-cta">Scan to view menu &amp; order</div>
                 <div class="print-url">${Store.esc(url)}</div>
               </div>`;
