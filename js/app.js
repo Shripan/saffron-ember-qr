@@ -8,6 +8,7 @@
     cloudModalOpen: false,
     authMode: 'signin', // 'signin' | 'signup'
     loginRoleHint: 'admin', // 'admin' | 'kitchen'
+    loginTab: 'signin', // 'signin' | 'signup'
     redirectAfterLogin: null,
     loginError: '',
     loginNotice: ''
@@ -301,13 +302,20 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         </aside>
 
         <div class="login-panel">
-          <h2 style="font-family:var(--font-display);font-size:1.55rem;margin:0 0 4px;">Sign In</h2>
-          <p class="small muted" style="margin:0 0 16px;">Use your authorized restaurant email &amp; password.</p>
-
-          <div class="login-role-tabs" role="tablist">
-            <button type="button" class="login-role-tab ${ui.loginRoleHint === 'admin' ? 'active' : ''}" data-role-tab="admin">Admin / Owner</button>
-            <button type="button" class="login-role-tab ${ui.loginRoleHint === 'kitchen' ? 'active' : ''}" data-role-tab="kitchen">Kitchen Staff</button>
+          <div class="login-role-tabs" role="tablist" style="margin-bottom:16px;">
+            <button type="button" class="login-role-tab ${ui.loginTab === 'signin' ? 'active' : ''}" data-auth-tab="signin">Sign In</button>
+            <button type="button" class="login-role-tab ${ui.loginTab === 'signup' ? 'active' : ''}" data-auth-tab="signup">Create Account</button>
           </div>
+
+          <h2 style="font-family:var(--font-display);font-size:1.55rem;margin:0 0 4px;">${ui.loginTab === 'signup' ? 'Create Staff Account' : 'Welcome Back'}</h2>
+          <p class="small muted" style="margin:0 0 14px;">${ui.loginTab === 'signup' ? 'Register a new account. Your Restaurant Admin must approve it before Settings unlock.' : 'Use your authorized restaurant email & password.'}</p>
+
+          ${ui.loginTab === 'signin' ? `
+            <div class="flex gap-2" style="margin-bottom:14px;">
+              <button type="button" class="filter-pill ${ui.loginRoleHint === 'admin' ? 'active' : ''}" data-role-tab="admin" style="flex:1;">Admin / Owner</button>
+              <button type="button" class="filter-pill ${ui.loginRoleHint === 'kitchen' ? 'active' : ''}" data-role-tab="kitchen" style="flex:1;">Kitchen Staff</button>
+            </div>
+          ` : ''}
 
           ${ui.loginError ? `<div class="alerts-banner" style="margin:0 0 14px;padding:10px 12px;"><span class="small fw-600" style="color:var(--danger);">${Store.esc(ui.loginError)}</span></div>` : ''}
           ${ui.loginNotice ? `<div class="card" style="margin:0 0 14px;padding:10px 12px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="small fw-600" style="color:var(--sage);">${Store.esc(ui.loginNotice)}</span></div>` : ''}
@@ -317,34 +325,58 @@ on conflict (user_id) do update set role = 'admin';</textarea>
             : cs.mode === 'cloud'
               ? isSignedInNonStaff
                 ? `<div class="alerts-banner" style="margin:0 0 14px;">
-                    <div class="fw-700 small" style="color:var(--danger);">Access Denied — Not Authorized</div>
-                    <div class="xs muted" style="margin-top:4px;"><strong>${Store.esc(cs.user?.email || 'This account')}</strong> is not listed as Staff or Admin in <code>public.restaurant_staff</code>.</div>
+                    <div class="fw-700 small" style="color:var(--danger);">Pending Staff Approval</div>
+                    <div class="xs muted" style="margin-top:4px;"><strong>${Store.esc(cs.user?.email || 'This account')}</strong> is signed in, but hasn't been approved as Staff or Admin yet. Share your UID below with the Restaurant Admin:</div>
                     <div class="flex gap-2 items-center" style="margin-top:10px;">
                       <code class="table-url-chip" style="flex:1;">${Store.esc(cs.user?.uid || '')}</code>
                       <button type="button" class="btn btn-outline btn-sm" id="lock-copy-uid">Copy UID</button>
                     </div>
                   </div>
                   <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-signout-btn">Sign Out &amp; Try Another Account</button>`
-                : `<form id="lock-login-form" class="flex-col gap-3">
-                    <div class="field">
-                      <label for="lock-email">Email Address</label>
-                      <input id="lock-email" class="input" type="email" name="email" placeholder="${ui.loginRoleHint === 'admin' ? 'owner@restaurant.com' : 'kitchen@restaurant.com'}" required autocomplete="username" />
-                    </div>
-                    <div class="field">
-                      <div class="flex items-center justify-between">
-                        <label for="lock-password">Password</label>
-                        <button type="button" class="btn btn-ghost btn-sm" id="lock-forgot-btn" style="padding:2px 6px;font-size:0.76rem;color:var(--accent);">Forgot password?</button>
+                : ui.loginTab === 'signup'
+                  ? `<form id="lock-signup-form" class="flex-col gap-3">
+                      <div class="field">
+                        <label for="su-name">Full Name</label>
+                        <input id="su-name" class="input" type="text" name="displayName" placeholder="e.g., Rahul Sharma" required />
                       </div>
-                      <div class="pw-wrap">
-                        <input id="lock-password" class="input" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
-                        <button type="button" class="pw-toggle" id="lock-pw-toggle" aria-label="Show password">Show</button>
+                      <div class="field">
+                        <label for="su-email">Email Address</label>
+                        <input id="su-email" class="input" type="email" name="email" placeholder="staff@restaurant.com" required autocomplete="email" />
                       </div>
-                    </div>
-                    <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">
-                      Sign In as ${ui.loginRoleHint === 'admin' ? 'Admin' : 'Staff'} →
-                    </button>
-                  </form>
-                  <p class="xs muted" style="margin:14px 0 0;text-align:center;">Need a staff account? Ask your Restaurant Admin to add your email in Supabase.</p>`
+                      <div class="field">
+                        <label for="su-password">Password</label>
+                        <div class="pw-wrap">
+                          <input id="su-password" class="input" type="password" name="password" minlength="6" placeholder="At least 6 characters" required autocomplete="new-password" />
+                          <button type="button" class="pw-toggle" id="su-pw-toggle" aria-label="Show password">Show</button>
+                        </div>
+                      </div>
+                      <div class="field">
+                        <label for="su-confirm">Confirm Password</label>
+                        <input id="su-confirm" class="input" type="password" name="confirm" minlength="6" placeholder="Re-enter password" required autocomplete="new-password" />
+                      </div>
+                      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Create Account →</button>
+                    </form>
+                    <p class="xs muted" style="margin:12px 0 0;text-align:center;">Already have an account? <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signin" style="padding:0 4px;color:var(--accent);">Sign in here</button></p>`
+                  : `<form id="lock-login-form" class="flex-col gap-3">
+                      <div class="field">
+                        <label for="lock-email">Email Address</label>
+                        <input id="lock-email" class="input" type="email" name="email" placeholder="${ui.loginRoleHint === 'admin' ? 'owner@restaurant.com' : 'kitchen@restaurant.com'}" required autocomplete="username" />
+                      </div>
+                      <div class="field">
+                        <div class="flex items-center justify-between">
+                          <label for="lock-password">Password</label>
+                          <button type="button" class="btn btn-ghost btn-sm" id="lock-forgot-btn" style="padding:2px 6px;font-size:0.76rem;color:var(--accent);">Forgot password?</button>
+                        </div>
+                        <div class="pw-wrap">
+                          <input id="lock-password" class="input" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
+                          <button type="button" class="pw-toggle" id="lock-pw-toggle" aria-label="Show password">Show</button>
+                        </div>
+                      </div>
+                      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">
+                        Sign In as ${ui.loginRoleHint === 'admin' ? 'Admin' : 'Staff'} →
+                      </button>
+                    </form>
+                    <p class="xs muted" style="margin:12px 0 0;text-align:center;">New staff member? <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signup" style="padding:0 4px;color:var(--accent);">Create an account</button></p>`
               : `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
                   <div class="small fw-600" style="color:var(--amber);">Supabase is not connected on this device yet.</div>
                   <div class="xs muted" style="margin-top:4px;">Connect your Supabase project to enable Staff &amp; Admin sign-in.</div>
@@ -355,6 +387,15 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       </section>
     `;
 
+    mainEl.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.loginTab = btn.dataset.authTab;
+        ui.loginError = '';
+        ui.loginNotice = '';
+        renderStaffLoginPage(mainEl, cs, route);
+      });
+    });
+
     mainEl.querySelectorAll('[data-role-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         ui.loginRoleHint = btn.dataset.roleTab;
@@ -362,6 +403,60 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         renderStaffLoginPage(mainEl, cs, route);
       });
     });
+
+    const suToggle = mainEl.querySelector('#su-pw-toggle');
+    const suPw = mainEl.querySelector('#su-password');
+    const suConf = mainEl.querySelector('#su-confirm');
+    if (suToggle && suPw) {
+      suToggle.addEventListener('click', () => {
+        const showing = suPw.type === 'text';
+        suPw.type = showing ? 'password' : 'text';
+        if (suConf) suConf.type = showing ? 'password' : 'text';
+        suToggle.textContent = showing ? 'Show' : 'Hide';
+      });
+    }
+
+    const signupForm = mainEl.querySelector('#lock-signup-form');
+    if (signupForm) {
+      signupForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        ui.loginError = '';
+        ui.loginNotice = '';
+        const fd = new FormData(signupForm);
+        const displayName = String(fd.get('displayName') || '').trim();
+        const email = String(fd.get('email') || '').trim();
+        const password = String(fd.get('password') || '');
+        const confirm = String(fd.get('confirm') || '');
+
+        if (password.length < 6) {
+          ui.loginError = 'Password must be at least 6 characters.';
+          renderStaffLoginPage(mainEl, cs, route);
+          return;
+        }
+        if (password !== confirm) {
+          ui.loginError = 'Passwords do not match.';
+          renderStaffLoginPage(mainEl, cs, route);
+          return;
+        }
+
+        const btn = signupForm.querySelector('button[type="submit"]');
+        try {
+          btn.disabled = true;
+          btn.textContent = 'Creating account…';
+          const res = await global.CloudSync.registerStaffAccount(email, password, displayName);
+          if (res && !res.session) {
+            ui.loginTab = 'signin';
+            ui.loginNotice = `Account created for ${email}! Check your email to confirm, then ask your Admin to approve Staff access.`;
+            renderStaffLoginPage(mainEl, cs, route);
+          } else {
+            toast('Account created! Share your UID with Admin for approval.', 'sage');
+          }
+        } catch (err) {
+          ui.loginError = err?.message || 'Could not create account.';
+          renderStaffLoginPage(mainEl, cs, route);
+        }
+      });
+    }
 
     const pwToggle = mainEl.querySelector('#lock-pw-toggle');
     const pwInput = mainEl.querySelector('#lock-password');
