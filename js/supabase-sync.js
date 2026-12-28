@@ -75,12 +75,16 @@
   const fromConfigRow = (r) => ({
     restaurantName: r.restaurant_name,
     tagline: r.tagline,
+    logoUrl: r.logo_url || '',
+    openingHours: r.opening_hours || 'Open daily 11:30 AM – 11:00 PM',
+    phone: r.phone || '',
+    address: r.address || '',
     currency: r.currency,
     taxRate: Number(r.tax_rate),
     serviceCharge: Number(r.service_charge),
     parcelCharge: r.parcel_charge != null ? Number(r.parcel_charge) : 20,
     baseUrl: r.base_url,
-    accent: r.accent
+    accent: r.accent || '#c84b31'
   });
 
   const fromTableRow = (r) => ({
@@ -404,6 +408,10 @@
         id: 1,
         restaurant_name: String(settings.restaurantName || 'Saffron & Ember'),
         tagline: String(settings.tagline || ''),
+        logo_url: String(settings.logoUrl || ''),
+        opening_hours: String(settings.openingHours || 'Open daily 11:30 AM – 11:00 PM'),
+        phone: String(settings.phone || ''),
+        address: String(settings.address || ''),
         currency: String(settings.currency || '₹'),
         tax_rate: Number(settings.taxRate || 0),
         service_charge: Number(settings.serviceCharge || 0),
@@ -616,6 +624,20 @@
     emitStatus();
   }
 
+  async function uploadBrandingLogo(blob) {
+    if (!supabase || !status.staff) {
+      throw new Error('Sign in as Staff or Admin to upload a website logo.');
+    }
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `branding/logo-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage
+      .from('restaurant-dishes')
+      .upload(path, blob, { contentType: blob.type || 'image/png', upsert: true });
+    if (error) throw error;
+    const { data } = supabase.storage.from('restaurant-dishes').getPublicUrl(path);
+    return data.publicUrl;
+  }
+
   global.CloudSync = {
     init,
     getStatus: () => ({ ...status }),
@@ -623,6 +645,7 @@
     onStatus: (fn) => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     fetchPublicTable,
     uploadDishImage,
+    uploadBrandingLogo,
     signInStaff,
     registerStaffAccount,
     resetStaffPassword,
