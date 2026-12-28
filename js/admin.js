@@ -249,12 +249,39 @@
   }
 
   function renderStaffDirectorySection() {
-    const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null, staffList: [] };
+    const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null, staffList: [], staffRequests: [] };
     // Strictly Admin-only: hidden from kitchen staff and non-admins
     if (cs.mode === 'cloud' && cs.staff?.role !== 'admin') return '';
 
     const list = cs.mode === 'cloud' ? (cs.staffList || []) : [];
+    const requests = cs.mode === 'cloud' ? (cs.staffRequests || []) : [];
     const myUid = cs.user?.uid || '';
+
+    const pendingBanner = requests.length
+      ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin-bottom:16px;">
+          <div class="flex items-center justify-between">
+            <strong class="small" style="color:var(--amber);text-transform:uppercase;letter-spacing:0.05em;">⏳ Pending Staff Approval Requests (${requests.length})</strong>
+          </div>
+          ${requests.map((r) => `
+            <div class="alert-item" style="border-color:#f0cb7a;">
+              <div class="flex items-center gap-2 wrap">
+                <strong>${Store.esc(r.displayName)}</strong>
+                <span class="xs muted">${Store.esc(r.email)}</span>
+                <span class="badge ${r.requestedRole === 'admin' ? 'badge-dark' : 'badge-blue'}">Requested: ${r.requestedRole === 'admin' ? 'Admin' : 'Kitchen'}</span>
+                <span class="xs muted">· ${Store.timeAgo(r.createdAt)}</span>
+              </div>
+              <div class="flex gap-2 items-center wrap">
+                <select class="select" data-req-role="${Store.esc(r.id)}" style="width:auto;padding:5px 8px;font-size:0.78rem;">
+                  <option value="kitchen" ${r.requestedRole === 'kitchen' ? 'selected' : ''}>Approve as Kitchen</option>
+                  <option value="admin" ${r.requestedRole === 'admin' ? 'selected' : ''}>Approve as Admin</option>
+                </select>
+                <button class="btn btn-sage btn-sm" data-req-approve="${Store.esc(r.id)}">✓ Approve</button>
+                <button class="btn btn-danger btn-sm" data-req-reject="${Store.esc(r.id)}">✕ Reject</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>`
+      : '';
 
     const staffRows = list.length
       ? list.map((m) => {
@@ -299,6 +326,8 @@
           </div>
           <span class="badge badge-neutral">${list.length} ${list.length === 1 ? 'member' : 'members'}</span>
         </div>
+
+        ${pendingBanner}
 
         <div class="data-table-wrap" style="margin-bottom:16px;">
           <table class="data-table">
@@ -646,6 +675,37 @@
         }
       });
     }
+
+    // Admin-only Pending Staff Requests Approve / Reject
+    container.querySelectorAll('[data-req-approve]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const reqId = btn.dataset.reqApprove;
+        const roleSel = container.querySelector(`[data-req-role="${reqId}"]`);
+        const role = roleSel ? roleSel.value : 'kitchen';
+        try {
+          btn.disabled = true;
+          btn.textContent = 'Approving…';
+          await global.CloudSync.approveStaffRequest(reqId, role);
+          App.toast(`Approved staff request as ${role}! They can sign in immediately.`, 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to approve request', 'accent');
+          btn.disabled = false;
+          btn.textContent = '✓ Approve';
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-req-reject]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Reject this staff account request?')) return;
+        try {
+          await global.CloudSync.rejectStaffRequest(btn.dataset.reqReject);
+          App.toast('Staff request rejected');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to reject request', 'accent');
+        }
+      });
+    });
 
     // Admin-only Staff Management actions
     container.querySelectorAll('[data-s-role]').forEach((sel) => {
