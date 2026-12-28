@@ -7,6 +7,7 @@
   const ui = {
     editingId: null,
     addOpen: false,
+    reportPeriod: 'today', // 'today' | 'week' | 'month' | 'all'
     draftPhotoDataUrl: null,
     draftPhotoBlob: null,
     draftPhotoRemoved: false,
@@ -226,6 +227,38 @@
             <label>Parcel Charge per Dish (${Store.esc(state.settings.currency)})</label>
             <input class="input" type="number" step="1" min="0" max="1000" name="parcelCharge" value="${state.settings.parcelCharge ?? 20}" />
           </div>
+          <div class="field">
+            <label>UPI ID (for Table QR Payment)</label>
+            <input class="input mono" name="upiId" value="${Store.esc(state.settings.upiId || '')}" placeholder="grill.aroma@okaxis" />
+          </div>
+          <div class="field">
+            <label>UPI Payee Name</label>
+            <input class="input" name="upiName" value="${Store.esc(state.settings.upiName || '')}" placeholder="${Store.esc(state.settings.restaurantName)}" />
+          </div>
+          <div class="field">
+            <label>WhatsApp Number (for Bill Share)</label>
+            <input class="input mono" name="whatsappNumber" value="${Store.esc(state.settings.whatsappNumber || '')}" placeholder="919876543210" />
+          </div>
+          <div class="field">
+            <label>Free Parcel Over (${Store.esc(state.settings.currency)}, 0 = off)</label>
+            <input class="input" type="number" step="10" min="0" name="freeParcelOver" value="${state.settings.freeParcelOver || 0}" />
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Today's Special / Offer Banner (Optional)</label>
+            <input class="input" name="specialBanner" value="${Store.esc(state.settings.specialBanner || '')}" placeholder="e.g., Fresh Tandoori Platter + Mocktail Combo at ₹499!" />
+          </div>
+          <div class="field">
+            <label>Promo Code (Optional)</label>
+            <input class="input mono" name="promoCode" value="${Store.esc(state.settings.promoCode || '')}" placeholder="WELCOME10" style="text-transform:uppercase;" />
+          </div>
+          <div class="field">
+            <label>Promo Discount (%)</label>
+            <input class="input" type="number" step="1" min="0" max="80" name="promoDiscountPct" value="${state.settings.promoDiscountPct || 0}" />
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Promo Minimum Order (${Store.esc(state.settings.currency)})</label>
+            <input class="input" type="number" step="10" min="0" name="promoMinOrder" value="${state.settings.promoMinOrder || 0}" />
+          </div>
           <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
             <button type="submit" class="btn btn-dark" id="settings-save-btn">Save Website Settings</button>
           </div>
@@ -250,12 +283,149 @@
         </table>
       </div>
 
+      ${renderReportsSection(state)}
+
+      ${renderFeedbackSection()}
+
       ${renderStaffDirectorySection()}
 
       ${(ui.addOpen || ui.editingId) ? renderDishModal(state) : ''}
     `;
 
     bindAdminEvents(container);
+  }
+
+  function filterOrdersByPeriod(orders, period) {
+    if (period === 'all') return orders;
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const cutoff =
+      period === 'today' ? startOfDay
+      : period === 'week' ? startOfDay - 6 * 86400000
+      : new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    return orders.filter((o) => Number(o.createdAt || 0) >= cutoff);
+  }
+
+  function renderReportsSection(state) {
+    const periodOrders = filterOrdersByPeriod(state.orders, ui.reportPeriod);
+    const validOrders = periodOrders.filter((o) => !o.cancelled);
+    const cancelledOrders = periodOrders.filter((o) => o.cancelled);
+
+    let rev = 0, dineInItems = 0, parcelItems = 0;
+    const dishMap = {};
+    const hourMap = {};
+    validOrders.forEach((o) => {
+      const sub = Store.calcOrderSubtotal(o);
+      rev += Store.calcTotals(sub, Number(o.discountAmount || 0)).total;
+      const hr = new Date(o.createdAt || Date.now()).getHours();
+      hourMap[hr] = (hourMap[hr] || 0) + 1;
+      (o.items || []).forEach((it) => {
+        const q = Number(it.qty || 1);
+        if (it.isParcel) parcelItems += q; else dineInItems += q;
+        dishMap[it.name] = (dishMap[it.name] || 0) + q;
+      });
+    });
+
+    const totalItems = dineInItems + parcelItems;
+    const parcelPct = totalItems ? Math.round((parcelItems * 100) / totalItems) : 0;
+    const avgVal = validOrders.length ? rev / validOrders.length : 0;
+    const topDishes = Object.entries(dishMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const peakHour = Object.entries(hourMap).sort((a, b) => b[1] - a[1])[0];
+    const peakLabel = peakHour ? `${String(peakHour[0]).padStart(2, '0')}:00 (${peakHour[1]} orders)` : '—';
+
+    return `
+      <section style="margin-top:28px;">
+        <div class="flex items-end justify-between gap-2 wrap" style="margin-bottom:12px;">
+          <div>
+            <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Sales Reports &amp; Export</h2>
+            <p class="small muted" style="margin:2px 0 0;">Live revenue, Dine-In vs Parcel split, bestsellers, and voided order log.</p>
+          </div>
+          <div class="flex gap-2 wrap items-center">
+            <div class="flex gap-1">
+              ${[['today', 'Today'], ['week', '7 Days'], ['month', 'Month'], ['all', 'All']].map(([k, lbl]) => `
+                <button type="button" class="filter-pill ${ui.reportPeriod === k ? 'active' : ''}" data-rep-period="${k}">${lbl}</button>
+              `).join('')}
+            </div>
+            <button type="button" class="btn btn-dark btn-sm" id="btn-export-csv">↓ Download CSV</button>
+          </div>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-card"><div class="stat-label">Revenue</div><div class="stat-value">${Store.formatMoney(rev)}</div></div>
+          <div class="stat-card"><div class="stat-label">Valid Orders</div><div class="stat-value">${validOrders.length}</div></div>
+          <div class="stat-card"><div class="stat-label">Avg Order</div><div class="stat-value">${Store.formatMoney(avgVal)}</div></div>
+          <div class="stat-card"><div class="stat-label">Voided / Cancelled</div><div class="stat-value" style="color:${cancelledOrders.length ? 'var(--danger)' : 'var(--ink)'};">${cancelledOrders.length}</div></div>
+        </div>
+
+        <div class="form-grid">
+          <div class="card" style="padding:16px 18px;">
+            <div class="fw-700 small" style="margin-bottom:8px;">Dine-In vs Parcel Split</div>
+            <div style="height:12px;background:var(--sage-soft);border-radius:99px;overflow:hidden;margin-bottom:8px;">
+              <div style="height:100%;width:${parcelPct}%;background:var(--amber);"></div>
+            </div>
+            <div class="flex justify-between xs muted">
+              <span>🍽️ Dine-In: <strong>${dineInItems}</strong> (${100 - parcelPct}%)</span>
+              <span>📦 Parcel: <strong>${parcelItems}</strong> (${parcelPct}%)</span>
+            </div>
+            <div class="xs muted" style="margin-top:10px;">Peak Hour: <strong style="color:var(--ink);">${peakLabel}</strong></div>
+          </div>
+
+          <div class="card" style="padding:16px 18px;">
+            <div class="fw-700 small" style="margin-bottom:8px;">Top Selling Dishes</div>
+            ${topDishes.length
+              ? topDishes.map(([n, q], i) => `<div class="flex justify-between small" style="padding:3px 0;"><span>${i === 0 ? '🔥 ' : ''}${Store.esc(n)}</span><strong>${q} sold</strong></div>`).join('')
+              : `<div class="xs muted">No orders in this period yet.</div>`
+            }
+          </div>
+        </div>
+
+        ${cancelledOrders.length ? `
+          <div class="card" style="padding:14px 16px;margin-top:14px;border-color:#fecaca;">
+            <div class="fw-700 small" style="color:var(--danger);margin-bottom:6px;">Voided / Cancelled Orders Audit</div>
+            ${cancelledOrders.slice(0, 10).map((o) => `
+              <div class="flex justify-between gap-2 xs wrap" style="padding:4px 0;border-top:1px dashed var(--line);">
+                <span><strong>#${o.orderNo}</strong> · ${Store.esc(o.tableCode)} · <em>${Store.esc(o.cancelReason || 'Cancelled')}</em></span>
+                <span class="muted">${Store.esc(o.cancelledBy || '')} · ${Store.timeAgo(o.cancelledAt || o.updatedAt)}</span>
+              </div>
+            `).join('')}
+          </div>` : ''}
+      </section>
+    `;
+  }
+
+  function renderFeedbackSection() {
+    const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', feedbackList: [] };
+    if (cs.mode === 'cloud' && cs.staff?.role !== 'admin') return '';
+    const list = cs.feedbackList || [];
+    const avg = list.length ? (list.reduce((s, f) => s + Number(f.rating || 0), 0) / list.length).toFixed(1) : '—';
+    return `
+      <section style="margin-top:28px;">
+        <div class="flex items-end justify-between gap-2 wrap" style="margin-bottom:12px;">
+          <div>
+            <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Customer Feedback &amp; Ratings</h2>
+            <p class="small muted" style="margin:2px 0 0;">Reviews submitted by diners straight from the QR menu.</p>
+          </div>
+          <span class="badge badge-amber">⭐ Avg ${avg} (${list.length})</span>
+        </div>
+        <div class="card" style="padding:12px 16px;">
+          ${list.length
+            ? list.slice(0, 20).map((f) => `
+                <div class="flex justify-between items-center gap-2 wrap" style="padding:9px 0;border-bottom:1px dashed var(--line);">
+                  <div>
+                    <div class="small fw-700">${'⭐'.repeat(Math.max(1, Math.min(5, f.rating)))} <span class="badge badge-neutral mono" style="margin-left:4px;">${Store.esc(f.tableCode)}</span></div>
+                    ${f.comment ? `<div class="small muted" style="margin-top:2px;">"${Store.esc(f.comment)}"</div>` : ''}
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="xs muted">${Store.timeAgo(f.createdAt)}</span>
+                    <button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:2px 6px;" data-fb-del="${Store.esc(f.id)}">✕</button>
+                  </div>
+                </div>
+              `).join('')
+            : `<div class="small muted" style="text-align:center;padding:18px;">No customer ratings yet.</div>`
+          }
+        </div>
+      </section>
+    `;
   }
 
   function renderStaffDirectorySection() {
@@ -708,7 +878,15 @@
             currency: String(fd.get('currency') || '₹'),
             taxRate: Number(fd.get('taxRate') || 0),
             serviceCharge: Number(fd.get('serviceCharge') || 0),
-            parcelCharge: Math.max(0, Number(fd.get('parcelCharge') ?? 20))
+            parcelCharge: Math.max(0, Number(fd.get('parcelCharge') ?? 20)),
+            upiId: String(fd.get('upiId') || '').trim(),
+            upiName: String(fd.get('upiName') || '').trim(),
+            whatsappNumber: String(fd.get('whatsappNumber') || '').trim(),
+            freeParcelOver: Math.max(0, Number(fd.get('freeParcelOver') || 0)),
+            specialBanner: String(fd.get('specialBanner') || '').trim(),
+            promoCode: String(fd.get('promoCode') || '').trim().toUpperCase(),
+            promoDiscountPct: Math.min(80, Math.max(0, Number(fd.get('promoDiscountPct') || 0))),
+            promoMinOrder: Math.max(0, Number(fd.get('promoMinOrder') || 0))
           });
           resetLogoDraft();
           App.toast('Website branding & settings saved!', 'sage');
@@ -716,6 +894,45 @@
           App.toast(err?.message || 'Failed to save logo', 'accent');
           if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Website Settings'; }
         }
+      });
+    }
+
+    // Report period pills & CSV export (#3)
+    container.querySelectorAll('[data-rep-period]').forEach((b) =>
+      b.addEventListener('click', () => { ui.reportPeriod = b.dataset.repPeriod; rerender(); })
+    );
+
+    container.querySelectorAll('[data-fb-del]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!confirm('Delete this customer feedback entry?')) return;
+        try {
+          await global.CloudSync.deleteFeedback(b.dataset.fbDel);
+          App.toast('Feedback removed');
+          rerender();
+        } catch (err) { App.toast(err?.message || 'Failed to delete', 'accent'); }
+      })
+    );
+
+    const exportBtn = container.querySelector('#btn-export-csv');
+    if (exportBtn) {
+      exportBtn.addEventListener('click', () => {
+        const orders = filterOrdersByPeriod(Store.getState().orders, ui.reportPeriod);
+        const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const header = ['OrderNo', 'Date', 'Table', 'Guest', 'Status', 'Paid', 'Cancelled', 'CancelReason', 'Promo', 'Discount', 'Subtotal', 'Tax', 'Service', 'Total', 'Items'].join(',');
+        const lines = orders.map((o) => {
+          const sub = Store.calcOrderSubtotal(o);
+          const tot = Store.calcTotals(sub, Number(o.discountAmount || 0));
+          const itemsStr = (o.items || []).map((i) => `${i.qty}x ${i.name}${i.portion === 'half' ? ' (Half)' : ''}${i.isParcel ? ' [Parcel]' : ''}`).join('; ');
+          return [o.orderNo, new Date(o.createdAt || Date.now()).toISOString(), o.tableCode, o.guestName || '', o.status, o.paid ? 'Yes' : 'No', o.cancelled ? 'Yes' : 'No', o.cancelReason || '', o.promoCode || '', tot.discount.toFixed(2), tot.subtotal.toFixed(2), tot.tax.toFixed(2), tot.service.toFixed(2), tot.total.toFixed(2), itemsStr].map(escCsv).join(',');
+        });
+        const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `grill-aroma-sales-${ui.reportPeriod}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        App.toast(`Exported ${orders.length} orders to CSV!`, 'sage');
       });
     }
 
