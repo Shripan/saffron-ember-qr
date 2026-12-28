@@ -10,6 +10,9 @@
     search: '',
     cartOpen: false,
     billOpen: false,
+    feedbackOpen: false,
+    feedbackRating: 5,
+    promoInput: '',
     customItemId: null,
     customDefaultParcel: false,
     selectedTipPct: 10,
@@ -116,10 +119,12 @@
     const categories = ['All', ...new Set(state.menu.map((m) => m.category))];
     const filtered = getFilteredMenu(state.menu);
 
-    const tableOrders = state.orders.filter((o) => o.tableId === table.id && !o.paid);
+    const tableOrders = state.orders.filter((o) => o.tableId === table.id && !o.paid && !o.cancelled);
     const activeOrders = tableOrders.filter((o) => o.status !== 'served');
     const subtotalOpen = tableOrders.reduce((s, o) => s + Store.calcOrderSubtotal(o), 0);
-    const totalOpen = Store.calcTotals(subtotalOpen).total;
+    const discOpen = tableOrders.reduce((s, o) => s + Number(o.discountAmount || 0), 0);
+    const totalOpen = Store.calcTotals(subtotalOpen, discOpen).total;
+    const popularIds = new Set(cloudStatus.popularDishIds || []);
 
     const cartCount = cart.reduce((s, c) => s + c.qty, 0);
     const cartSub = cartSubtotal(cart);
@@ -173,6 +178,7 @@
                 <div>
                   <div class="flex items-center gap-1 wrap" style="margin-bottom:4px;">
                     <span class="badge ${item.veg ? 'badge-sage' : 'badge-danger'}" style="padding:2px 7px;font-size:0.68rem;">${item.veg ? 'VEG' : 'NON-VEG'}</span>
+                    ${popularIds.has(item.id) ? '<span class="badge badge-danger" style="padding:2px 7px;font-size:0.68rem;">🔥 Bestseller</span>' : ''}
                     ${item.chefPick ? '<span class="badge badge-amber" style="padding:2px 7px;font-size:0.68rem;">★ Chef\'s Pick</span>' : ''}
                     ${item.spicy ? '<span class="badge badge-accent" style="padding:2px 7px;font-size:0.68rem;">🌶 Spicy</span>' : ''}
                   </div>
@@ -316,8 +322,22 @@
           <button class="chip-action" data-act="open-bill">
             🧾 ${tableOrders.length ? `My Bill · ${Store.formatMoney(totalOpen)}` : 'Request Bill'}
           </button>
+          <button class="chip-action" data-act="open-feedback">⭐ Rate Meal</button>
         </div>
       </section>
+
+      ${state.settings.specialBanner ? `
+        <div class="card" style="padding:11px 16px;margin-bottom:16px;background:linear-gradient(90deg,var(--amber-soft),var(--accent-soft));border-color:#f0cb7a;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div class="small fw-700" style="color:var(--ink);">✨ Today's Special: <span style="font-weight:600;">${Store.esc(state.settings.specialBanner)}</span></div>
+          ${state.settings.promoCode && Number(state.settings.promoDiscountPct) > 0
+            ? `<span class="badge badge-dark mono">Code: ${Store.esc(state.settings.promoCode)} · ${state.settings.promoDiscountPct}% OFF</span>`
+            : ''
+          }
+        </div>` : (state.settings.promoCode && Number(state.settings.promoDiscountPct) > 0 ? `
+        <div class="card" style="padding:10px 16px;margin-bottom:16px;background:var(--sage-soft);border-color:#9ec9b4;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <span class="small fw-600" style="color:var(--sage);">🎁 Use code <strong class="mono">${Store.esc(state.settings.promoCode)}</strong> for <strong>${state.settings.promoDiscountPct}% OFF</strong>${Number(state.settings.promoMinOrder) > 0 ? ` on orders above ${Store.formatMoney(state.settings.promoMinOrder)}` : ''}!</span>
+          ${Number(state.settings.freeParcelOver) > 0 ? `<span class="badge badge-sage">Free Parcel over ${Store.formatMoney(state.settings.freeParcelOver)}</span>` : ''}
+        </div>` : '')}
 
       ${trackerHTML}
 
@@ -350,6 +370,7 @@
       ${ui.customItemId ? renderCustomizeModal(state, table, ui.customItemId) : ''}
       ${ui.cartOpen ? renderCartDrawer(state, table, cart) : ''}
       ${ui.billOpen ? renderBillModal(state, table, tableOrders) : ''}
+      ${ui.feedbackOpen ? renderFeedbackModal(state, table) : ''}
     `;
 
     bindCustomerEvents(container, table, ctx, activeSig, isCloudDiner);
@@ -462,8 +483,14 @@
   }
 
   function renderCartDrawer(state, table, cart) {
-    const sub = cartSubtotal(cart);
-    const totals = Store.calcTotals(sub);
+    const rawSub = cartSubtotal(cart);
+    const freeParcelMin = Number(state.settings.freeParcelOver || 0);
+    const parcelFeeTotal = cart.reduce((s, it) => s + (it.isParcel ? Number(it.parcelCharge || 0) * Number(it.qty || 1) : 0), 0);
+    const waiveParcel = freeParcelMin > 0 && rawSub >= freeParcelMin && parcelFeeTotal > 0;
+    const sub = waiveParcel ? Math.max(0, rawSub - parcelFeeTotal) : rawSub;
+    const promo = Store.calcPromoDiscount(sub, ui.promoInput);
+    const totals = Store.calcTotals(sub, promo.amount);
+    const hasPromoCfg = Boolean(state.settings.promoCode && Number(state.settings.promoDiscountPct) > 0);
     return `
       <div class="overlay drawer-mode" data-overlay="cart">
         <div class="drawer" role="dialog" aria-modal="true">
@@ -510,6 +537,17 @@
                   }).join('')}
                 </div>
 
+                ${hasPromoCfg ? `
+                  <div class="field">
+                    <label for="order-promo">Promo Code <span class="xs muted" style="text-transform:none;">(Try ${Store.esc(state.settings.promoCode)})</span></label>
+                    <div class="flex gap-2">
+                      <input id="order-promo" class="input mono" placeholder="${Store.esc(state.settings.promoCode)}" value="${Store.esc(ui.promoInput)}" style="text-transform:uppercase;" />
+                      <button type="button" class="btn btn-outline btn-sm" data-act="apply-promo">Apply</button>
+                    </div>
+                    ${promo.applied ? `<div class="xs" style="color:var(--sage);font-weight:600;">✓ ${promo.pct}% discount applied (-${Store.formatMoney(promo.amount)})</div>` : ''}
+                    ${ui.promoInput && !promo.applied ? `<div class="xs" style="color:var(--amber);">Code invalid or minimum order ${Store.formatMoney(state.settings.promoMinOrder)} not met.</div>` : ''}
+                  </div>` : ''}
+
                 <div class="field">
                   <label for="order-guest">Your Name (Optional)</label>
                   <input id="order-guest" class="input" placeholder="e.g., Priya" />
@@ -520,7 +558,9 @@
                 </div>
 
                 <div class="card" style="padding:14px;background:var(--surface-warm);">
-                  <div class="flex justify-between small"><span>Subtotal</span><span>${Store.formatMoney(totals.subtotal)}</span></div>
+                  <div class="flex justify-between small"><span>Subtotal</span><span>${Store.formatMoney(rawSub)}</span></div>
+                  ${waiveParcel ? `<div class="flex justify-between small" style="color:var(--sage);"><span>Free Parcel Waiver</span><span>−${Store.formatMoney(parcelFeeTotal)}</span></div>` : ''}
+                  ${promo.applied ? `<div class="flex justify-between small" style="color:var(--sage);"><span>Promo (${Store.esc(promo.code)})</span><span>−${Store.formatMoney(promo.amount)}</span></div>` : ''}
                   <div class="flex justify-between small muted"><span>Tax (${state.settings.taxRate}%)</span><span>${Store.formatMoney(totals.tax)}</span></div>
                   <div class="flex justify-between small muted"><span>Service (${state.settings.serviceCharge}%)</span><span>${Store.formatMoney(totals.service)}</span></div>
                   <div class="flex justify-between fw-700" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line-strong);font-size:1.05rem;">
@@ -532,7 +572,7 @@
           </div>
           ${cart.length ? `
             <div class="drawer-foot" style="justify-content:stretch;">
-              <button class="btn btn-primary btn-lg" style="width:100%;" data-act="place-order">
+              <button class="btn btn-primary btn-lg" style="width:100%;" data-act="place-order" data-promo-code="${promo.applied ? Store.esc(promo.code) : ''}" data-discount-amt="${promo.applied ? promo.amount : 0}">
                 Send Order to Kitchen · ${Store.formatMoney(totals.total)}
               </button>
             </div>` : ''}
@@ -542,9 +582,30 @@
 
   function renderBillModal(state, table, tableOrders) {
     const subtotal = tableOrders.reduce((s, o) => s + Store.calcOrderSubtotal(o), 0);
-    const totals = Store.calcTotals(subtotal);
-    const tipAmt = (subtotal * ui.selectedTipPct) / 100;
+    const totalDisc = tableOrders.reduce((s, o) => s + Number(o.discountAmount || 0), 0);
+    const totals = Store.calcTotals(subtotal, totalDisc);
+    const tipAmt = (totals.netSubtotal * ui.selectedTipPct) / 100;
     const grandTotal = totals.total + tipAmt;
+    const upiId = (state.settings.upiId || '').trim();
+    const upiName = (state.settings.upiName || state.settings.restaurantName || 'Restaurant').trim();
+    const upiUrl = upiId && grandTotal > 0
+      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${grandTotal.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`${state.settings.restaurantName} ${table.code} Bill`)}`
+      : '';
+    const upiQrSvg = upiUrl && global.QRCodeGen
+      ? global.QRCodeGen.toSVG(upiUrl, { size: 170, margin: 2, color: '#1F1814', ecLevel: 'M' })
+      : '';
+
+    const waLines = [
+      `*${state.settings.restaurantName}* — ${table.name} (${table.code})`,
+      ...tableOrders.flatMap((ord) => ord.items.map((it) => `${it.qty}x ${it.name}${it.portion === 'half' ? ' (Half)' : ''}${it.isParcel ? ' [Parcel]' : ''} - ${Store.formatMoney(Store.getItemUnitPrice(it) * it.qty)}`)),
+      totalDisc > 0 ? `Discount: -${Store.formatMoney(totalDisc)}` : '',
+      `Tax (${state.settings.taxRate}%): ${Store.formatMoney(totals.tax)}`,
+      tipAmt > 0 ? `Tip: ${Store.formatMoney(tipAmt)}` : '',
+      `*Total: ${Store.formatMoney(grandTotal)}*`,
+      'Thank you for dining with us!'
+    ].filter(Boolean).join('\n');
+    const waDigits = String(state.settings.whatsappNumber || '').replace(/[^\d]/g, '');
+    const waHref = `https://wa.me/${waDigits}?text=${encodeURIComponent(waLines)}`;
 
     return `
       <div class="overlay" data-overlay="bill">
@@ -586,6 +647,7 @@
 
                 <div class="card" style="padding:14px;background:var(--surface-warm);">
                   <div class="flex justify-between small"><span>Subtotal</span><span>${Store.formatMoney(totals.subtotal)}</span></div>
+                  ${totalDisc > 0 ? `<div class="flex justify-between small" style="color:var(--sage);"><span>Discount</span><span>−${Store.formatMoney(totalDisc)}</span></div>` : ''}
                   <div class="flex justify-between small muted"><span>Tax (${state.settings.taxRate}%)</span><span>${Store.formatMoney(totals.tax)}</span></div>
                   <div class="flex justify-between small muted"><span>Service (${state.settings.serviceCharge}%)</span><span>${Store.formatMoney(totals.service)}</span></div>
                   <div class="flex justify-between small muted"><span>Tip (${ui.selectedTipPct}%)</span><span>${Store.formatMoney(tipAmt)}</span></div>
@@ -593,13 +655,59 @@
                     <span>Grand Total</span><span>${Store.formatMoney(grandTotal)}</span>
                   </div>
                 </div>
+
+                ${upiUrl ? `
+                  <div class="card" style="padding:16px;text-align:center;background:#fff;">
+                    <div class="fw-700 small" style="margin-bottom:4px;">Scan &amp; Pay with UPI</div>
+                    <div class="xs muted" style="margin-bottom:10px;">GPay · PhonePe · Paytm · <span class="mono">${Store.esc(upiId)}</span></div>
+                    <div style="display:inline-block;padding:10px;border:1px solid var(--line);border-radius:14px;">${upiQrSvg}</div>
+                    <div style="margin-top:10px;">
+                      <a href="${Store.esc(upiUrl)}" class="btn btn-sage btn-sm">Pay ${Store.formatMoney(grandTotal)} in UPI App →</a>
+                    </div>
+                  </div>` : ''}
               `
             }
           </div>
-          <div class="modal-foot wrap">
-            <button class="btn btn-outline" data-act="ping-bill">🔔 Call Staff to Pay</button>
-            ${tableOrders.length ? `<button class="btn btn-sage" data-act="pay-now" data-tip-amt="${tipAmt}">✓ Pay ${Store.formatMoney(grandTotal)} (Demo)</button>` : ''}
+          <div class="modal-foot wrap" style="justify-content:space-between;">
+            <div class="flex gap-2 wrap">
+              ${tableOrders.length ? `<a href="${Store.esc(waHref)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">WhatsApp Bill</a>` : ''}
+              <button class="btn btn-outline btn-sm" data-act="open-feedback">⭐ Rate Meal</button>
+            </div>
+            <div class="flex gap-2 wrap">
+              <button class="btn btn-outline btn-sm" data-act="ping-bill">🔔 Call Staff to Pay</button>
+              ${tableOrders.length ? `<button class="btn btn-sage btn-sm" data-act="pay-now" data-tip-amt="${tipAmt}">✓ ${upiUrl ? 'I Paid' : `Pay ${Store.formatMoney(grandTotal)}`}</button>` : ''}
+            </div>
           </div>
+        </div>
+      </div>`;
+  }
+
+  function renderFeedbackModal(state, table) {
+    return `
+      <div class="overlay" data-overlay="feedback">
+        <div class="modal" role="dialog" aria-modal="true">
+          <div class="modal-head">
+            <h2 class="modal-title">Rate Your Experience</h2>
+            <button class="btn btn-ghost btn-icon" data-act="close-modals">✕</button>
+          </div>
+          <form id="feedback-form">
+            <div class="modal-body flex-col gap-3" style="text-align:center;">
+              <p class="small muted" style="margin:0;">How was your meal at <strong>${Store.esc(state.settings.restaurantName)}</strong> (${Store.esc(table.name)})?</p>
+              <div class="flex gap-2" style="justify-content:center;font-size:2rem;">
+                ${[1, 2, 3, 4, 5].map((n) => `
+                  <button type="button" data-star="${n}" style="border:0;background:transparent;font-size:2rem;line-height:1;opacity:${n <= ui.feedbackRating ? 1 : 0.28};transform:scale(${n <= ui.feedbackRating ? 1.08 : 0.94});" aria-label="${n} star">⭐</button>
+                `).join('')}
+              </div>
+              <div class="field" style="text-align:left;">
+                <label for="fb-comment">Comment (Optional)</label>
+                <textarea id="fb-comment" class="textarea" name="comment" placeholder="What did you love? Any suggestions?"></textarea>
+              </div>
+            </div>
+            <div class="modal-foot">
+              <button type="button" class="btn btn-outline" data-act="close-modals">Cancel</button>
+              <button type="submit" class="btn btn-primary">Submit Feedback</button>
+            </div>
+          </form>
         </div>
       </div>`;
   }
@@ -661,14 +769,44 @@
     container.querySelectorAll('[data-act="open-bill"]').forEach((b) =>
       b.addEventListener('click', () => { ui.billOpen = true; rerender(); })
     );
+    container.querySelectorAll('[data-act="open-feedback"]').forEach((b) =>
+      b.addEventListener('click', () => { ui.billOpen = false; ui.feedbackOpen = true; rerender(); })
+    );
     container.querySelectorAll('[data-act="close-modals"]').forEach((b) =>
-      b.addEventListener('click', () => { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; rerender(); })
+      b.addEventListener('click', () => { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; ui.feedbackOpen = false; rerender(); })
     );
     container.querySelectorAll('[data-overlay]').forEach((ov) =>
       ov.addEventListener('click', (e) => {
-        if (e.target === ov) { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; rerender(); }
+        if (e.target === ov) { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; ui.feedbackOpen = false; rerender(); }
       })
     );
+    container.querySelectorAll('[data-star]').forEach((btn) =>
+      btn.addEventListener('click', () => { ui.feedbackRating = Number(btn.dataset.star); rerender(); })
+    );
+    const applyPromoBtn = container.querySelector('[data-act="apply-promo"]');
+    if (applyPromoBtn) {
+      applyPromoBtn.addEventListener('click', () => {
+        ui.promoInput = container.querySelector('#order-promo')?.value.trim() || '';
+        rerender();
+      });
+    }
+    const fbForm = container.querySelector('#feedback-form');
+    if (fbForm) {
+      fbForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const comment = String(new FormData(fbForm).get('comment') || '').trim();
+        try {
+          if (global.CloudSync && global.CloudSync.getStatus().mode === 'cloud') {
+            await global.CloudSync.submitFeedback({ tableCode: table.code, rating: ui.feedbackRating, comment });
+          }
+          ui.feedbackOpen = false;
+          App.toast(`Thank you for your ${ui.feedbackRating}★ feedback!`, 'sage');
+          rerender();
+        } catch (err) {
+          App.toast(err?.message || 'Could not submit feedback', 'accent');
+        }
+      });
+    }
 
     // Waiter & Water actions
     const callWaiter = container.querySelector('[data-act="call-waiter"]');
@@ -749,8 +887,13 @@
         if (!cart.length) return;
         const guestName = container.querySelector('#order-guest')?.value || '';
         const note = container.querySelector('#order-note')?.value || '';
-        const order = Store.placeOrder({ table, tableToken: activeSig, guestName, note, items: cart });
+        const promoCode = placeBtn.dataset.promoCode || '';
+        const discountAmount = Number(placeBtn.dataset.discountAmt || 0);
+        const order = Store.placeOrder({ table, tableToken: activeSig, guestName, note, items: cart, promoCode, discountAmount });
         ui.cartOpen = false;
+        ui.promoInput = '';
+        // Ask optional Notification permission so diner hears Order Ready even if tab is backgrounded (#7)
+        try { if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission(); } catch (_) {}
         App.toast(`Order #${order.orderNo} sent to the kitchen for ${table.name}!`, 'sage');
         rerender();
         window.scrollTo({ top: 0, behavior: 'smooth' });
