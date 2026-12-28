@@ -307,8 +307,8 @@ on conflict (user_id) do update set role = 'admin';</textarea>
             <button type="button" class="login-role-tab ${ui.loginTab === 'signup' ? 'active' : ''}" data-auth-tab="signup">Create Account</button>
           </div>
 
-          <h2 style="font-family:var(--font-display);font-size:1.55rem;margin:0 0 4px;">${ui.loginTab === 'signup' ? 'Create Staff Account' : 'Welcome Back'}</h2>
-          <p class="small muted" style="margin:0 0 14px;">${ui.loginTab === 'signup' ? 'Register a new account. Your Restaurant Admin must approve it before Settings unlock.' : 'Use your authorized restaurant email & password.'}</p>
+          <h2 style="font-family:var(--font-display);font-size:1.55rem;margin:0 0 4px;">${ui.loginTab === 'signup' ? 'Request Staff Account' : 'Welcome Back'}</h2>
+          <p class="small muted" style="margin:0 0 14px;">${ui.loginTab === 'signup' ? 'Submit your details below. No email link needed — your Restaurant Admin approves requests directly inside Settings.' : 'Use your authorized restaurant email & password.'}</p>
 
           ${ui.loginTab === 'signin' ? `
             <div class="flex gap-2" style="margin-bottom:14px;">
@@ -324,15 +324,11 @@ on conflict (user_id) do update set role = 'admin';</textarea>
             ? `<div class="card" style="padding:20px;text-align:center;"><span class="badge badge-amber">Connecting to Supabase Auth…</span></div>`
             : cs.mode === 'cloud'
               ? isSignedInNonStaff
-                ? `<div class="alerts-banner" style="margin:0 0 14px;">
-                    <div class="fw-700 small" style="color:var(--danger);">Pending Staff Approval</div>
-                    <div class="xs muted" style="margin-top:4px;"><strong>${Store.esc(cs.user?.email || 'This account')}</strong> is signed in, but hasn't been approved as Staff or Admin yet. Share your UID below with the Restaurant Admin:</div>
-                    <div class="flex gap-2 items-center" style="margin-top:10px;">
-                      <code class="table-url-chip" style="flex:1;">${Store.esc(cs.user?.uid || '')}</code>
-                      <button type="button" class="btn btn-outline btn-sm" id="lock-copy-uid">Copy UID</button>
-                    </div>
+                ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
+                    <div class="fw-700 small" style="color:var(--amber);">⏳ Waiting for Admin Approval</div>
+                    <div class="xs muted" style="margin-top:4px;">Your request for <strong>${Store.esc(cs.user?.email || 'this account')}</strong> is pending review by the Restaurant Admin. Once approved inside Settings, you can sign in right here — no email confirmation needed.</div>
                   </div>
-                  <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-signout-btn">Sign Out &amp; Try Another Account</button>`
+                  <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-signout-btn">Sign Out &amp; Back to Login</button>`
                 : ui.loginTab === 'signup'
                   ? `<form id="lock-signup-form" class="flex-col gap-3">
                       <div class="field">
@@ -342,6 +338,13 @@ on conflict (user_id) do update set role = 'admin';</textarea>
                       <div class="field">
                         <label for="su-email">Email Address</label>
                         <input id="su-email" class="input" type="email" name="email" placeholder="staff@restaurant.com" required autocomplete="email" />
+                      </div>
+                      <div class="field">
+                        <label for="su-role">Request Access As</label>
+                        <select id="su-role" class="select" name="requestedRole">
+                          <option value="kitchen">Kitchen Staff (Orders &amp; Alerts)</option>
+                          <option value="admin">Admin / Owner (Full Settings)</option>
+                        </select>
                       </div>
                       <div class="field">
                         <label for="su-password">Password</label>
@@ -354,9 +357,9 @@ on conflict (user_id) do update set role = 'admin';</textarea>
                         <label for="su-confirm">Confirm Password</label>
                         <input id="su-confirm" class="input" type="password" name="confirm" minlength="6" placeholder="Re-enter password" required autocomplete="new-password" />
                       </div>
-                      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Create Account →</button>
+                      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Send Approval Request →</button>
                     </form>
-                    <p class="xs muted" style="margin:12px 0 0;text-align:center;">Already have an account? <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signin" style="padding:0 4px;color:var(--accent);">Sign in here</button></p>`
+                    <p class="xs muted" style="margin:12px 0 0;text-align:center;">Already approved? <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signin" style="padding:0 4px;color:var(--accent);">Sign in here</button></p>`
                   : `<form id="lock-login-form" class="flex-col gap-3">
                       <div class="field">
                         <label for="lock-email">Email Address</label>
@@ -442,17 +445,18 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         const btn = signupForm.querySelector('button[type="submit"]');
         try {
           btn.disabled = true;
-          btn.textContent = 'Creating account…';
-          const res = await global.CloudSync.registerStaffAccount(email, password, displayName);
+          btn.textContent = 'Sending request…';
+          const requestedRole = String(fd.get('requestedRole') || 'kitchen');
+          const res = await global.CloudSync.registerStaffAccount(email, password, displayName, requestedRole);
           if (res && !res.session) {
             ui.loginTab = 'signin';
-            ui.loginNotice = `Account created for ${email}! Check your email to confirm, then ask your Admin to approve Staff access.`;
+            ui.loginNotice = `✓ Request sent for ${email}! No email confirmation needed — once the Restaurant Admin approves your request in Settings, sign in right here.`;
             renderStaffLoginPage(mainEl, cs, route);
           } else {
-            toast('Account created! Share your UID with Admin for approval.', 'sage');
+            toast('Request sent! Waiting for Admin approval in Settings.', 'sage');
           }
         } catch (err) {
-          ui.loginError = err?.message || 'Could not create account.';
+          ui.loginError = err?.message || 'Could not submit staff request.';
           renderStaffLoginPage(mainEl, cs, route);
         }
       });
@@ -697,6 +701,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const newOrdersCount = state.orders.filter((o) => !o.paid && o.status === 'placed').length;
     const alertsCount = state.alerts.filter((a) => !a.resolved).length;
     const kdsBadge = newOrdersCount + alertsCount;
+    const pendingReqCount = (cs.staff?.role === 'admin' && Array.isArray(cs.staffRequests)) ? cs.staffRequests.length : 0;
 
     const firstTable = state.tables[0]?.code || 'T-01';
     const customerHref = route.view === 'customer' ? window.location.hash || `#/table/${route.tableCode}` : `#/table/${firstTable}`;
@@ -804,7 +809,9 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         <a href="#/kitchen" class="nav-tab ${route.view === 'kitchen' ? 'active' : ''}">
           Kitchen Board ${kdsBadge > 0 ? `<span class="nav-badge">${kdsBadge}</span>` : ''}
         </a>
-        <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">Staff Settings</a>
+        <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">
+          Staff Settings ${pendingReqCount > 0 ? `<span class="nav-badge">${pendingReqCount}</span>` : ''}
+        </a>
       `;
       if (actionsEl) {
         actionsEl.insertAdjacentHTML(
@@ -853,7 +860,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
           <a href="#/admin" class="settings-hub-card active">
             <div class="settings-hub-icon">⚙️</div>
             <div>
-              <div class="settings-hub-title">Staff Settings</div>
+              <div class="settings-hub-title">Staff Settings ${pendingReqCount > 0 ? `<span class="nav-badge" style="margin-left:4px;">${pendingReqCount}</span>` : ''}</div>
               <div class="xs muted">Menu, prices, taxes &amp; branding</div>
             </div>
           </a>
