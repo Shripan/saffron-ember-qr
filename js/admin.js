@@ -74,10 +74,20 @@
       <tr>
         <td>
           <div class="flex items-center gap-2">
-            <div class="mini-thumb">${global.DishArt ? global.DishArt.render(item) : Store.esc(item.emoji || '🍽️')}</div>
+            <label class="mini-thumb-upload" data-a-thumb-lbl="${Store.esc(item.id)}" title="Click to upload or change dish photo">
+              <div class="mini-thumb">${global.DishArt ? global.DishArt.render(item) : Store.esc(item.emoji || '🍽️')}</div>
+              <span class="mini-thumb-overlay" aria-hidden="true">📷</span>
+              <input type="file" accept="image/*" data-a-photo="${Store.esc(item.id)}" style="display:none;" />
+            </label>
             <div>
               <div class="fw-700">${Store.esc(item.name)}</div>
-              <div class="xs muted">${item.veg ? 'Veg' : 'Non-Veg'}${item.spicy ? ' · Spicy' : ''}${item.chefPick ? " · Chef's Pick" : ''}</div>
+              <div class="flex items-center gap-2 wrap" style="margin-top:2px;">
+                <span class="xs muted">${item.veg ? 'Veg' : 'Non-Veg'}${item.spicy ? ' · Spicy' : ''}${item.chefPick ? " · Chef's Pick" : ''}</span>
+                <label class="btn btn-ghost btn-sm" style="padding:1px 7px;font-size:0.71rem;color:var(--accent);border:1px solid var(--line);cursor:pointer;margin:0;">
+                  📷 ${item.image ? 'Change Photo' : 'Add Photo'}
+                  <input type="file" accept="image/*" data-a-photo="${Store.esc(item.id)}" style="display:none;" />
+                </label>
+              </div>
             </div>
           </div>
         </td>
@@ -475,6 +485,39 @@
 
   function bindAdminEvents(container) {
     const rerender = () => renderAdmin(container);
+
+    container.querySelectorAll('[data-a-photo]').forEach((inp) => {
+      inp.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        const id = inp.dataset.aPhoto;
+        if (!file || !id) return;
+        const item = Store.getState().menu.find((m) => m.id === id);
+        if (!item) return;
+
+        const thumbLbl = container.querySelector(`[data-a-thumb-lbl="${id}"]`);
+        const overlay = thumbLbl?.querySelector('.mini-thumb-overlay');
+        if (thumbLbl) thumbLbl.classList.add('is-uploading');
+        if (overlay) overlay.textContent = '⏳';
+
+        try {
+          const { dataUrl, blob } = await compressImageFile(file);
+          let finalUrl = dataUrl;
+          const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local' };
+          if (cs.mode === 'cloud' && cs.staff && global.CloudSync.uploadDishImage) {
+            App.toast(`Uploading photo for ${item.name}…`);
+            finalUrl = await global.CloudSync.uploadDishImage(blob, id);
+          }
+          Store.updateMenuItem(id, { image: finalUrl });
+          App.toast(`Updated photo for ${item.name}!`, 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to upload dish photo', 'accent');
+          if (thumbLbl) thumbLbl.classList.remove('is-uploading');
+          if (overlay) overlay.textContent = '📷';
+        } finally {
+          inp.value = '';
+        }
+      });
+    });
 
     container.querySelectorAll('[data-a-stock]').forEach((chk) => {
       chk.addEventListener('change', () => {
