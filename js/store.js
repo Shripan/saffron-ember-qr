@@ -35,6 +35,10 @@
       settings: {
         restaurantName: 'Saffron & Ember',
         tagline: 'Wood-fired seasonal kitchen & craft bar',
+        logoUrl: '',
+        openingHours: 'Open daily 11:30 AM – 11:00 PM',
+        phone: '',
+        address: '',
         currency: '₹',
         taxRate: 5,
         serviceCharge: 5,
