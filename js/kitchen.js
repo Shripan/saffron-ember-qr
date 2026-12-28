@@ -8,8 +8,10 @@
 
   function renderKitchen(container) {
     const state = Store.getState();
+    const cs = global.CloudSync ? global.CloudSync.getStatus() : { staff: null };
+    const isAdmin = !cs.staff || cs.staff.role === 'admin';
     const activeAlerts = state.alerts.filter((a) => !a.resolved);
-    const activeOrders = state.orders.filter((o) => !o.paid);
+    const activeOrders = state.orders.filter((o) => !o.paid && !o.cancelled);
 
     const cols = [
       { key: 'placed', title: 'New Orders', badge: 'badge-accent', next: 'preparing', nextLabel: 'Start Cooking →' },
@@ -85,12 +87,15 @@
                       `).join('')}
                     </ul>
                     ${ord.note ? `<div class="xs" style="background:var(--amber-soft);color:var(--amber);padding:6px 8px;border-radius:8px;margin-bottom:9px;">📝 ${Store.esc(ord.note)}</div>` : ''}
-                    <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center justify-between gap-2 wrap">
                       <span class="small fw-700">${Store.formatMoney(sub)}</span>
-                      ${col.next
-                        ? `<button class="btn ${col.key === 'preparing' ? 'btn-sage' : 'btn-primary'} btn-sm" data-k-act="advance" data-id="${Store.esc(ord.id)}" data-status="${col.next}">${col.nextLabel}</button>`
-                        : `<button class="btn btn-outline btn-sm" data-k-act="settle" data-table="${Store.esc(ord.tableId)}">Close &amp; Pay Table</button>`
-                      }
+                      <div class="flex gap-1 items-center">
+                        ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:4px 8px;font-size:0.74rem;" data-k-act="void" data-id="${Store.esc(ord.id)}" data-no="${ord.orderNo}">Void</button>` : ''}
+                        ${col.next
+                          ? `<button class="btn ${col.key === 'preparing' ? 'btn-sage' : 'btn-primary'} btn-sm" data-k-act="advance" data-id="${Store.esc(ord.id)}" data-status="${col.next}">${col.nextLabel}</button>`
+                          : `<button class="btn btn-outline btn-sm" data-k-act="settle" data-table="${Store.esc(ord.tableId)}">Close &amp; Pay Table</button>`
+                        }
+                      </div>
                     </div>
                   </article>`;
               }).join('')
@@ -115,7 +120,28 @@
       ${alertsHTML}
 
       <div class="kds-grid">${boardHTML}</div>
+
+      <section class="card" style="padding:16px 18px;margin-top:20px;">
+        <div class="flex items-center justify-between wrap gap-2" style="margin-bottom:10px;">
+          <strong class="small" style="text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-2);">Quick Stock Control (Tap to mark Sold Out / In Stock)</strong>
+        </div>
+        <div class="flex gap-2 wrap">
+          ${state.menu.map((m) => `
+            <button type="button" class="btn btn-sm ${m.available ? 'btn-outline' : 'btn-danger'}" data-k-stock="${Store.esc(m.id)}" data-k-avail="${m.available ? '1' : '0'}">
+              ${m.available ? '●' : '✕'} ${Store.esc(m.name)}
+            </button>
+          `).join('')}
+        </div>
+      </section>
     `;
+
+    container.querySelectorAll('[data-k-stock]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const next = btn.dataset.kAvail !== '1';
+        Store.updateMenuItem(btn.dataset.kStock, { available: next });
+        App.toast(next ? 'Marked In Stock' : 'Marked Sold Out', next ? 'sage' : 'accent');
+      });
+    });
 
     container.querySelectorAll('[data-k-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -123,6 +149,11 @@
         if (act === 'advance') {
           Store.updateOrderStatus(btn.dataset.id, btn.dataset.status);
           App.toast(`Order updated to "${btn.dataset.status}"`, 'sage');
+        } else if (act === 'void') {
+          const reason = prompt(`Reason for cancelling Order #${btn.dataset.no}? (e.g., Out of stock, Guest changed mind, Duplicate)`);
+          if (reason === null) return;
+          Store.cancelOrder(btn.dataset.id, reason || 'Cancelled by Admin', cs.user?.email || 'admin');
+          App.toast(`Order #${btn.dataset.no} voided & logged`, 'accent');
         } else if (act === 'resolve') {
           Store.resolveAlert(btn.dataset.id);
           App.toast('Service request marked done');
