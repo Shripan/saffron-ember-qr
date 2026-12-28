@@ -552,12 +552,19 @@
     if (error) throw error;
   }
 
-  async function registerStaffAccount(email, password) {
+  async function registerStaffAccount(email, password, displayName) {
     if (!supabase) throw new Error('Connect Supabase first.');
     lastUidHandled = null;
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+    const { data, error } = await supabase.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        emailRedirectTo: window.location.origin + window.location.pathname + '#/login',
+        data: displayName ? { display_name: displayName.trim() } : undefined
+      }
+    });
     if (error) throw error;
-    return data.user;
+    return data;
   }
 
   async function signOutStaff() {
