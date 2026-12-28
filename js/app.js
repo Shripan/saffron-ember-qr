@@ -709,12 +709,20 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const isGuest = route.view === 'customer';
     const isLoginRoute = route.view === 'login';
     const isStaffAuthed = Boolean(cs.staff && (cs.staff.role === 'admin' || cs.staff.role === 'kitchen'));
+    const isAdminAuthed = Boolean(cs.staff && cs.staff.role === 'admin');
 
     // Auto-redirect after staff signs in on #/login
     if (isLoginRoute && isStaffAuthed) {
-      const target = ui.redirectAfterLogin || (cs.staff.role === 'kitchen' ? '#/kitchen' : '#/admin');
+      const target = ui.redirectAfterLogin || (isAdminAuthed ? '#/admin' : '#/kitchen');
       ui.redirectAfterLogin = null;
       window.location.hash = target;
+      return;
+    }
+
+    // #10 Strict role isolation: kitchen staff cannot open Table QR Studio or Admin Settings
+    if (isStaffAuthed && !isAdminAuthed && (route.view === 'admin' || route.view === 'tables')) {
+      toast('Only Admin can access Table QR Studio & Settings.', 'accent');
+      window.location.hash = '#/kitchen';
       return;
     }
 
@@ -803,16 +811,23 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       navEl.style.display = 'none';
     } else {
       navEl.style.display = '';
-      navEl.innerHTML = `
-        <a href="${Store.esc(customerHref)}" class="nav-tab">← Menu</a>
-        <a href="#/tables" class="nav-tab ${route.view === 'tables' ? 'active' : ''}">Table QR Studio</a>
-        <a href="#/kitchen" class="nav-tab ${route.view === 'kitchen' ? 'active' : ''}">
-          Kitchen Board ${kdsBadge > 0 ? `<span class="nav-badge">${kdsBadge}</span>` : ''}
-        </a>
-        <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">
-          Staff Settings ${pendingReqCount > 0 ? `<span class="nav-badge">${pendingReqCount}</span>` : ''}
-        </a>
-      `;
+      navEl.innerHTML = isAdminAuthed
+        ? `
+          <a href="${Store.esc(customerHref)}" class="nav-tab">← Menu</a>
+          <a href="#/tables" class="nav-tab ${route.view === 'tables' ? 'active' : ''}">Table QR Studio</a>
+          <a href="#/kitchen" class="nav-tab ${route.view === 'kitchen' ? 'active' : ''}">
+            Kitchen Board ${kdsBadge > 0 ? `<span class="nav-badge">${kdsBadge}</span>` : ''}
+          </a>
+          <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">
+            Staff Settings ${pendingReqCount > 0 ? `<span class="nav-badge">${pendingReqCount}</span>` : ''}
+          </a>
+        `
+        : `
+          <a href="${Store.esc(customerHref)}" class="nav-tab">← Menu</a>
+          <a href="#/kitchen" class="nav-tab active">
+            Kitchen Board ${kdsBadge > 0 ? `<span class="nav-badge">${kdsBadge}</span>` : ''}
+          </a>
+        `;
       if (actionsEl) {
         actionsEl.insertAdjacentHTML(
           'beforeend',
