@@ -9,7 +9,10 @@
     addOpen: false,
     draftPhotoDataUrl: null,
     draftPhotoBlob: null,
-    draftPhotoRemoved: false
+    draftPhotoRemoved: false,
+    draftLogoDataUrl: null,
+    draftLogoBlob: null,
+    draftLogoRemoved: false
   };
 
   function resetPhotoDraft() {
@@ -18,8 +21,16 @@
     ui.draftPhotoRemoved = false;
   }
 
-  // Resize/compress camera photos in-browser so uploads are fast and crisp (max 800x800)
-  function compressImageFile(file) {
+  function resetLogoDraft() {
+    ui.draftLogoDataUrl = null;
+    ui.draftLogoBlob = null;
+    ui.draftLogoRemoved = false;
+  }
+
+  // Resize/compress camera photos in-browser so uploads are fast and crisp
+  function compressImageFile(file, opts) {
+    const maxDim = opts?.maxDim || 800;
+    const preserveAlpha = Boolean(opts?.preserveAlpha && (file.type === 'image/png' || file.type === 'image/webp'));
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error('Could not read the selected image file.'));
@@ -27,7 +38,6 @@
         const img = new Image();
         img.onerror = () => reject(new Error('Selected file is not a valid image.'));
         img.onload = () => {
-          const maxDim = 800;
           let { width, height } = img;
           if (width > maxDim || height > maxDim) {
             const scale = Math.min(maxDim / width, maxDim / height);
@@ -39,12 +49,13 @@
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
-          const mime = 'image/jpeg';
-          const dataUrl = canvas.toDataURL(mime, 0.84);
+          const mime = preserveAlpha ? 'image/png' : 'image/jpeg';
+          const quality = preserveAlpha ? undefined : 0.84;
+          const dataUrl = canvas.toDataURL(mime, quality);
           canvas.toBlob((blob) => {
             if (!blob) return reject(new Error('Image compression failed.'));
             resolve({ dataUrl, blob });
-          }, mime, 0.84);
+          }, mime, quality);
         };
         img.src = reader.result;
       };
@@ -130,11 +141,60 @@
       </section>
 
       <section class="card" style="padding:20px;margin-bottom:22px;">
-        <h2 style="font-family:var(--font-display);margin:0 0 14px;font-size:1.22rem;">Restaurant Profile &amp; Billing</h2>
+        <h2 style="font-family:var(--font-display);margin:0 0 14px;font-size:1.22rem;">Website Branding, Logo &amp; Billing</h2>
         <form id="settings-form" class="form-grid">
+          <div class="field" style="grid-column:1/-1;">
+            <label>Website Logo</label>
+            <div class="dish-photo-picker">
+              <div class="dish-photo-preview" id="site-logo-preview" style="background:var(--ink);color:var(--bg);font-family:var(--font-display);font-size:2rem;font-weight:700;">
+                ${!ui.draftLogoRemoved && (ui.draftLogoDataUrl || state.settings.logoUrl)
+                  ? `<img src="${Store.esc(ui.draftLogoDataUrl || state.settings.logoUrl)}" alt="Restaurant logo preview" />`
+                  : Store.esc((state.settings.restaurantName || 'S').charAt(0).toUpperCase())
+                }
+              </div>
+              <div class="flex-col gap-2" style="flex:1;min-width:210px;">
+                <div class="flex gap-2 wrap">
+                  <label class="btn btn-dark btn-sm" style="cursor:pointer;text-transform:none;margin:0;">
+                    📷 Upload Logo
+                    <input id="site-logo-file" type="file" accept="image/*" style="display:none;" />
+                  </label>
+                  ${!ui.draftLogoRemoved && (ui.draftLogoDataUrl || state.settings.logoUrl)
+                    ? `<button type="button" class="btn btn-ghost btn-sm" id="site-logo-remove" style="color:var(--danger);">Remove Logo</button>`
+                    : ''
+                  }
+                </div>
+                <input class="input" id="site-logo-url" name="logoUrl" type="url" placeholder="Or paste logo image URL (https://...)" value="${Store.esc(!ui.draftLogoRemoved && !ui.draftLogoDataUrl && state.settings.logoUrl && state.settings.logoUrl.startsWith('http') ? state.settings.logoUrl : '')}" style="padding:7px 10px;font-size:0.82rem;" />
+                <div class="xs muted">Shown in the header, browser tab icon, Staff Login page, and QR standees. PNG with transparent background works best.</div>
+              </div>
+            </div>
+          </div>
+
           <div class="field">
             <label>Restaurant Name</label>
             <input class="input" name="restaurantName" value="${Store.esc(state.settings.restaurantName)}" required />
+          </div>
+          <div class="field">
+            <label>Brand Accent Color</label>
+            <div class="flex gap-2 items-center">
+              <input id="site-accent-picker" type="color" name="accent" value="${Store.esc(state.settings.accent || '#c84b31')}" style="width:48px;height:40px;padding:2px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface);cursor:pointer;" />
+              <input id="site-accent-hex" class="input mono" value="${Store.esc(state.settings.accent || '#c84b31')}" maxlength="9" style="flex:1;" />
+            </div>
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Tagline / Subtitle</label>
+            <input class="input" name="tagline" value="${Store.esc(state.settings.tagline)}" />
+          </div>
+          <div class="field">
+            <label>Opening Hours</label>
+            <input class="input" name="openingHours" value="${Store.esc(state.settings.openingHours || 'Open daily 11:30 AM – 11:00 PM')}" placeholder="Open daily 11:30 AM – 11:00 PM" />
+          </div>
+          <div class="field">
+            <label>Phone / WhatsApp (Optional)</label>
+            <input class="input" name="phone" value="${Store.esc(state.settings.phone || '')}" placeholder="+91 98765 43210" />
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Address (Optional)</label>
+            <input class="input" name="address" value="${Store.esc(state.settings.address || '')}" placeholder="12 MG Road, City" />
           </div>
           <div class="field">
             <label>Currency Symbol</label>
@@ -143,10 +203,6 @@
                 `<option value="${v}" ${state.settings.currency === v ? 'selected' : ''}>${l}</option>`
               ).join('')}
             </select>
-          </div>
-          <div class="field" style="grid-column:1/-1;">
-            <label>Tagline</label>
-            <input class="input" name="tagline" value="${Store.esc(state.settings.tagline)}" />
           </div>
           <div class="field">
             <label>Tax Rate (%)</label>
@@ -161,7 +217,7 @@
             <input class="input" type="number" step="1" min="0" max="1000" name="parcelCharge" value="${state.settings.parcelCharge ?? 20}" />
           </div>
           <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
-            <button type="submit" class="btn btn-dark">Save Settings</button>
+            <button type="submit" class="btn btn-dark" id="settings-save-btn">Save Website Settings</button>
           </div>
         </form>
       </section>
@@ -389,20 +445,104 @@
       });
     }
 
+    // Website Logo picker & Accent color sync
+    const logoFile = container.querySelector('#site-logo-file');
+    if (logoFile) {
+      logoFile.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const { dataUrl, blob } = await compressImageFile(file, { maxDim: 512, preserveAlpha: true });
+          ui.draftLogoDataUrl = dataUrl;
+          ui.draftLogoBlob = blob;
+          ui.draftLogoRemoved = false;
+          const prev = container.querySelector('#site-logo-preview');
+          if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="Logo preview" />`;
+          const inp = container.querySelector('#site-logo-url');
+          if (inp) inp.value = '';
+          App.toast('Logo ready! Click Save Website Settings to publish.', 'sage');
+        } catch (err) {
+          App.toast(err.message, 'accent');
+        }
+      });
+    }
+
+    const logoUrlInp = container.querySelector('#site-logo-url');
+    if (logoUrlInp) {
+      logoUrlInp.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (val && /^https?:\/\//i.test(val)) {
+          ui.draftLogoBlob = null;
+          ui.draftLogoDataUrl = null;
+          ui.draftLogoRemoved = false;
+          const prev = container.querySelector('#site-logo-preview');
+          if (prev) prev.innerHTML = `<img src="${Store.esc(val)}" alt="Logo preview" />`;
+        }
+      });
+    }
+
+    const logoRm = container.querySelector('#site-logo-remove');
+    if (logoRm) {
+      logoRm.addEventListener('click', () => {
+        ui.draftLogoBlob = null;
+        ui.draftLogoDataUrl = null;
+        ui.draftLogoRemoved = true;
+        rerender();
+      });
+    }
+
+    const accentPicker = container.querySelector('#site-accent-picker');
+    const accentHex = container.querySelector('#site-accent-hex');
+    if (accentPicker && accentHex) {
+      accentPicker.addEventListener('input', () => { accentHex.value = accentPicker.value; });
+      accentHex.addEventListener('input', () => {
+        if (/^#[0-9a-fA-F]{6}$/.test(accentHex.value.trim())) accentPicker.value = accentHex.value.trim();
+      });
+    }
+
     const settingsForm = container.querySelector('#settings-form');
     if (settingsForm) {
-      settingsForm.addEventListener('submit', (e) => {
+      settingsForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const saveBtn = settingsForm.querySelector('#settings-save-btn');
         const fd = new FormData(settingsForm);
-        Store.updateSettings({
-          restaurantName: String(fd.get('restaurantName') || '').trim(),
-          tagline: String(fd.get('tagline') || '').trim(),
-          currency: String(fd.get('currency') || '₹'),
-          taxRate: Number(fd.get('taxRate') || 0),
-          serviceCharge: Number(fd.get('serviceCharge') || 0),
-          parcelCharge: Math.max(0, Number(fd.get('parcelCharge') ?? 20))
-        });
-        App.toast('Restaurant settings saved!', 'sage');
+        const cur = Store.getState().settings;
+        let finalLogo = ui.draftLogoRemoved
+          ? ''
+          : (String(fd.get('logoUrl') || '').trim() || cur.logoUrl || '');
+        const hexVal = String(container.querySelector('#site-accent-hex')?.value || fd.get('accent') || '#c84b31').trim();
+        const safeAccent = /^#[0-9a-fA-F]{3,8}$/.test(hexVal) ? hexVal : '#c84b31';
+
+        try {
+          if (ui.draftLogoBlob) {
+            const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local' };
+            if (cs.mode === 'cloud' && cs.staff && global.CloudSync.uploadBrandingLogo) {
+              if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Uploading logo…'; }
+              finalLogo = await global.CloudSync.uploadBrandingLogo(ui.draftLogoBlob);
+            } else {
+              finalLogo = ui.draftLogoDataUrl || '';
+            }
+          }
+
+          Store.updateSettings({
+            restaurantName: String(fd.get('restaurantName') || '').trim() || 'Saffron & Ember',
+            tagline: String(fd.get('tagline') || '').trim(),
+            logoUrl: finalLogo,
+            openingHours: String(fd.get('openingHours') || '').trim(),
+            phone: String(fd.get('phone') || '').trim(),
+            address: String(fd.get('address') || '').trim(),
+            accent: safeAccent,
+            currency: String(fd.get('currency') || '₹'),
+            taxRate: Number(fd.get('taxRate') || 0),
+            serviceCharge: Number(fd.get('serviceCharge') || 0),
+            parcelCharge: Math.max(0, Number(fd.get('parcelCharge') ?? 20))
+          });
+          resetLogoDraft();
+          App.toast('Website branding & settings saved!', 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to save logo', 'accent');
+          if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Save Website Settings'; }
+        }
       });
     }
 
