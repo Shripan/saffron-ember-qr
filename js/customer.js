@@ -280,11 +280,17 @@
         </section>`
       : '';
 
+    const footerExtras = [
+      state.settings.openingHours || 'Open daily 11:30 AM – 11:00 PM',
+      state.settings.phone ? `📞 ${state.settings.phone}` : '',
+      state.settings.address ? `📍 ${state.settings.address}` : ''
+    ].filter(Boolean).map((x) => Store.esc(x)).join(' · ');
+
     const footerHTML = `
       <footer class="site-footer">
         <div>
           <strong style="color:var(--ink);font-family:var(--font-display);">${Store.esc(state.settings.restaurantName)}</strong>
-          <span class="muted"> · Open daily 11:30 AM – 11:00 PM · Dine-In Table Ordering</span>
+          <span class="muted"> · ${footerExtras}</span>
         </div>
         <div class="xs muted">Powered by TableQR</div>
       </footer>`;
