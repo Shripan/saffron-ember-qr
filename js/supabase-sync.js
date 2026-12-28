@@ -18,6 +18,8 @@
     staff: null,        // { uid, email, role, displayName } | null
     staffList: [],      // Populated only for Admin users
     staffRequests: [],  // Pending staff approval requests (Admin only)
+    feedbackList: [],   // Admin-only customer ratings & comments
+    popularDishIds: [], // Top ordered dish IDs (#6)
     staffMissing: false,
     passwordRecovery: false,
     hasMenuData: true,
@@ -85,6 +87,14 @@
     taxRate: Number(r.tax_rate),
     serviceCharge: Number(r.service_charge),
     parcelCharge: r.parcel_charge != null ? Number(r.parcel_charge) : 20,
+    upiId: r.upi_id || '',
+    upiName: r.upi_name || '',
+    whatsappNumber: r.whatsapp_number || '',
+    promoCode: r.promo_code || '',
+    promoDiscountPct: Number(r.promo_discount_pct || 0),
+    promoMinOrder: Number(r.promo_min_order || 0),
+    freeParcelOver: Number(r.free_parcel_over || 0),
+    specialBanner: r.special_banner || '',
     baseUrl: r.base_url,
     accent: r.accent || '#c84b31'
   });
@@ -152,6 +162,12 @@
     tax: Number(r.tax || 0),
     service: Number(r.service || 0),
     total: Number(r.total || 0),
+    discountAmount: Number(r.discount_amount || 0),
+    promoCode: r.promo_code || '',
+    cancelled: Boolean(r.cancelled),
+    cancelReason: r.cancel_reason || '',
+    cancelledAt: r.cancelled_at ? new Date(r.cancelled_at).getTime() : null,
+    cancelledBy: r.cancelled_by || '',
     paid: Boolean(r.paid),
     tipAmount: Number(r.tip_amount || 0),
     customerUid: r.customer_uid,
@@ -334,11 +350,16 @@
       if (status.staff?.role === 'admin') {
         await fetchStaffList();
         await fetchStaffRequests();
+        await fetchFeedback();
       } else {
         status.staffList = [];
         status.staffRequests = [];
+        status.feedbackList = [];
       }
     }
+
+    // Load auto bestseller badges (#6) for everyone
+    await fetchPopularDishes();
 
     // 4. Orders (RLS automatically filters to customer_uid for diners, all for staff)
     if (!status.user) { emitStatus(); return; }
@@ -380,6 +401,24 @@
           Store.playChime('order');
           if (global.App && global.App.toast) global.App.toast('New table order arrived in Kitchen!', 'accent');
         }
+        // #7 Customer Order Ready sound + vibration + toast!
+        if (payload.eventType === 'UPDATE' && !isStaff && payload.new?.status === 'ready' && payload.old?.status !== 'ready') {
+          Store.playChime('alert');
+          try { if (navigator.vibrate) navigator.vibrate([220, 100, 220]); } catch (_) {}
+          if (global.App && global.App.toast) {
+            global.App.toast(`🍽️ Your Order #${payload.new.order_no || ''} is Ready to Serve!`, 'sage');
+          }
+          try {
+            if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+              new Notification(`${Store.getState().settings.restaurantName}`, {
+                body: `Your Order #${payload.new.order_no || ''} is Ready to Serve!`
+              });
+            }
+          } catch (_) {}
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_feedback' }, async () => {
+        if (status.staff?.role === 'admin') await fetchFeedback();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_service_alerts' }, async (payload) => {
         await loadAll();
@@ -514,6 +553,58 @@
     await fetchStaffList();
   }
 
+  async function fetchPopularDishes() {
+    if (!supabase) return [];
+    const { data, error } = await supabase.rpc('get_popular_restaurant_dishes', { p_limit: 3 });
+    if (!error && Array.isArray(data)) {
+      status.popularDishIds = data.map((r) => r.menu_id).filter(Boolean);
+      emitStatus();
+    }
+    return status.popularDishIds;
+  }
+
+  async function fetchFeedback() {
+    if (!supabase || status.staff?.role !== 'admin') {
+      status.feedbackList = [];
+      return [];
+    }
+    const { data, error } = await supabase
+      .from('restaurant_feedback')
+      .select('id, table_code, rating, comment, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100);
+    if (!error && Array.isArray(data)) {
+      status.feedbackList = data.map((r) => ({
+        id: r.id,
+        tableCode: r.table_code,
+        rating: Number(r.rating),
+        comment: r.comment || '',
+        createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+      }));
+      emitStatus();
+    }
+    return status.feedbackList;
+  }
+
+  async function submitFeedback({ tableCode, rating, comment }) {
+    if (!supabase) throw new Error('Connect Supabase first.');
+    const { error } = await supabase.from('restaurant_feedback').insert({
+      table_code: String(tableCode || 'T-01').toUpperCase(),
+      rating: Math.min(5, Math.max(1, Number(rating) || 5)),
+      comment: String(comment || '').trim().slice(0, 400),
+      customer_uid: status.user?.uid || undefined
+    });
+    if (error) throw error;
+    if (status.staff?.role === 'admin') await fetchFeedback();
+  }
+
+  async function deleteFeedback(id) {
+    if (!supabase || status.staff?.role !== 'admin') return;
+    const { error } = await supabase.from('restaurant_feedback').delete().eq('id', id);
+    if (error) throw error;
+    await fetchFeedback();
+  }
+
   async function fetchPublicTable(tableCode) {
     if (!supabase || !tableCode) return null;
     const code = String(tableCode).trim().toUpperCase();
@@ -546,6 +637,14 @@
         tax_rate: Number(settings.taxRate || 0),
         service_charge: Number(settings.serviceCharge || 0),
         parcel_charge: Number(settings.parcelCharge ?? 20),
+        upi_id: String(settings.upiId || '').trim(),
+        upi_name: String(settings.upiName || '').trim(),
+        whatsapp_number: String(settings.whatsappNumber || '').trim(),
+        promo_code: String(settings.promoCode || '').trim().toUpperCase(),
+        promo_discount_pct: Number(settings.promoDiscountPct || 0),
+        promo_min_order: Number(settings.promoMinOrder || 0),
+        free_parcel_over: Number(settings.freeParcelOver || 0),
+        special_banner: String(settings.specialBanner || '').trim(),
         base_url: String(settings.baseUrl || ''),
         accent: String(settings.accent || '#c84b31')
       });
@@ -600,6 +699,10 @@
         tax: Number(order.tax || 0),
         service: Number(order.service || 0),
         total: Number(order.total || 0),
+        discount_amount: Number(order.discountAmount || 0),
+        promo_code: order.promoCode || '',
+        cancelled: false,
+        cancel_reason: '',
         paid: false,
         tip_amount: 0,
         customer_uid: status.user?.uid
@@ -612,6 +715,10 @@
       if (patch.status != null) dbPatch.status = patch.status;
       if (patch.paid != null) dbPatch.paid = Boolean(patch.paid);
       if (patch.tipAmount != null) dbPatch.tip_amount = Number(patch.tipAmount);
+      if (patch.cancelled != null) dbPatch.cancelled = Boolean(patch.cancelled);
+      if (patch.cancelReason != null) dbPatch.cancel_reason = String(patch.cancelReason);
+      if (patch.cancelledAt != null) dbPatch.cancelled_at = patch.cancelledAt;
+      if (patch.cancelledBy != null) dbPatch.cancelled_by = String(patch.cancelledBy);
       const { error } = await supabase.from('restaurant_orders').update(dbPatch).eq('id', orderId);
       if (error) throw error;
     },
@@ -787,6 +894,10 @@
     getActiveConfig,
     onStatus: (fn) => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     fetchPublicTable,
+    fetchPopularDishes,
+    fetchFeedback,
+    submitFeedback,
+    deleteFeedback,
     fetchStaffList,
     fetchStaffRequests,
     approveStaffRequest,
