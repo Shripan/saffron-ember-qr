@@ -22,6 +22,7 @@
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
+            entry.target.classList.remove('will-enter');
             entry.target.classList.add('in-view');
             observer.unobserve(entry.target);
           }
@@ -95,6 +96,22 @@
     el.addEventListener('pointercancel', () => resetCard(el), { passive: true });
   }
 
+  function applyReveal(el, delayMs) {
+    if (el.dataset.revealed3d === '1') return;
+    el.dataset.revealed3d = '1';
+    el.classList.add('reveal-3d');
+    el.style.setProperty('--reveal-delay', `${delayMs}ms`);
+
+    // Above-the-fold cards animate in immediately (never stuck hidden!)
+    const rect = el.getBoundingClientRect();
+    if (!observer || rect.top < window.innerHeight * 1.15) {
+      el.classList.add('in-view');
+    } else {
+      el.classList.add('will-enter');
+      observer.observe(el);
+    }
+  }
+
   function enhanceMenu() {
     if (prefersReduced) return;
     ensureObserver();
@@ -102,23 +119,13 @@
     const featured = document.querySelectorAll('.featured-card');
     featured.forEach((el, i) => {
       bind3DCard(el, 8, 8);
-      if (!el.classList.contains('reveal-3d')) {
-        el.classList.add('reveal-3d');
-        el.style.setProperty('--reveal-delay', `${Math.min(i, 5) * 45}ms`);
-        if (observer) observer.observe(el);
-        else el.classList.add('in-view');
-      }
+      applyReveal(el, Math.min(i, 5) * 45);
     });
 
     const dishes = document.querySelectorAll('.dish-card');
     dishes.forEach((el, i) => {
       bind3DCard(el, 5.5, 5);
-      if (!el.classList.contains('reveal-3d')) {
-        el.classList.add('reveal-3d');
-        el.style.setProperty('--reveal-delay', `${Math.min(i, 8) * 32}ms`);
-        if (observer) observer.observe(el);
-        else el.classList.add('in-view');
-      }
+      applyReveal(el, Math.min(i, 8) * 32);
     });
 
     const hero = document.querySelector('.customer-banner');
