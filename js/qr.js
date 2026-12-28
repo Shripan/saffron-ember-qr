@@ -488,7 +488,9 @@
     const bg = opts.background || '#FFFFFF';
     const sizePx = opts.size || 240;
     const rounded = Boolean(opts.rounded);
-    const { matrix, size } = generate(text, opts);
+    const logoUrl = opts.logoUrl || '';
+    const ecOpts = logoUrl ? { ...opts, ecLevel: 'H' } : opts;
+    const { matrix, size } = generate(text, ecOpts);
     const total = size + margin * 2;
 
     let path = '';
@@ -506,7 +508,17 @@
       }
     }
 
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${sizePx}" height="${sizePx}" shape-rendering="${rounded ? 'geometricPrecision' : 'crispEdges'}" role="img" aria-label="QR Code"><rect width="${total}" height="${total}" fill="${bg}"/><path d="${path}" fill="${fg}"/></svg>`;
+    let logoOverlay = '';
+    if (logoUrl && (logoUrl.startsWith('http') || logoUrl.startsWith('data:image/'))) {
+      const box = total * 0.22;
+      const bx = (total - box) / 2;
+      const pad = box * 0.14;
+      const safeUrl = logoUrl.replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      const clipId = `qrclip_${Math.random().toString(36).slice(2, 7)}`;
+      logoOverlay = `<defs><clipPath id="${clipId}"><rect x="${bx + pad}" y="${bx + pad}" width="${box - pad * 2}" height="${box - pad * 2}" rx="${box * 0.18}"/></clipPath></defs><rect x="${bx}" y="${bx}" width="${box}" height="${box}" rx="${box * 0.22}" fill="#FFFFFF" stroke="#E5D9C9" stroke-width="${total * 0.008}"/><image href="${safeUrl}" x="${bx + pad}" y="${bx + pad}" width="${box - pad * 2}" height="${box - pad * 2}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${clipId})"/>`;
+    }
+
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${sizePx}" height="${sizePx}" shape-rendering="${rounded ? 'geometricPrecision' : 'crispEdges'}" role="img" aria-label="QR Code"><rect width="${total}" height="${total}" fill="${bg}"/><path d="${path}" fill="${fg}"/>${logoOverlay}</svg>`;
   }
 
   function toCanvas(text, canvas, options) {
