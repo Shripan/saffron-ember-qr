@@ -17,6 +17,7 @@
     user: null,         // { uid, email, isAnonymous }
     staff: null,        // { uid, email, role, displayName } | null
     staffList: [],      // Populated only for Admin users
+    staffRequests: [],  // Pending staff approval requests (Admin only)
     staffMissing: false,
     passwordRecovery: false,
     hasMenuData: true,
@@ -332,8 +333,10 @@
       }
       if (status.staff?.role === 'admin') {
         await fetchStaffList();
+        await fetchStaffRequests();
       } else {
         status.staffList = [];
+        status.staffRequests = [];
       }
     }
 
@@ -385,9 +388,81 @@
           if (global.App && global.App.toast) global.App.toast('New table service request!', 'accent');
         }
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_staff_requests' }, async (payload) => {
+        if (status.staff?.role === 'admin') {
+          await fetchStaffRequests();
+          if (payload.eventType === 'INSERT' && global.App && global.App.toast) {
+            global.App.toast('New staff approval request received!', 'accent');
+          }
+        }
+      })
       .subscribe();
 
     realtimeChannels.push(ch);
+  }
+
+  async function fetchStaffRequests() {
+    if (!supabase || status.staff?.role !== 'admin') {
+      status.staffRequests = [];
+      return [];
+    }
+    const { data, error } = await supabase
+      .from('restaurant_staff_requests')
+      .select('id, user_id, email, display_name, requested_role, status, created_at')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false });
+    if (!error && Array.isArray(data)) {
+      status.staffRequests = data.map((r) => ({
+        id: r.id,
+        userId: r.user_id,
+        email: r.email,
+        displayName: r.display_name,
+        requestedRole: r.requested_role || 'kitchen',
+        status: r.status,
+        createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+      }));
+      emitStatus();
+      if (global.App && global.App.render) global.App.render();
+    }
+    return status.staffRequests;
+  }
+
+  async function approveStaffRequest(requestId, role = 'kitchen') {
+    if (!supabase || status.staff?.role !== 'admin') {
+      throw new Error('Only Admin can approve staff requests.');
+    }
+    const { error } = await supabase.rpc('approve_restaurant_staff_request', {
+      p_request_id: requestId,
+      p_role: role === 'admin' ? 'admin' : 'kitchen'
+    });
+    if (error) throw error;
+    await fetchStaffRequests();
+    await fetchStaffList();
+  }
+
+  async function rejectStaffRequest(requestId) {
+    if (!supabase || status.staff?.role !== 'admin') {
+      throw new Error('Only Admin can reject staff requests.');
+    }
+    const { error } = await supabase
+      .from('restaurant_staff_requests')
+      .update({ status: 'rejected' })
+      .eq('id', requestId);
+    if (error) throw error;
+    await fetchStaffRequests();
+  }
+
+  async function submitStaffRequest({ userId, email, displayName, requestedRole }) {
+    if (!supabase) throw new Error('Connect Supabase first.');
+    const { error } = await supabase.from('restaurant_staff_requests').insert({
+      user_id: userId || null,
+      email: String(email || '').trim().toLowerCase(),
+      display_name: String(displayName || '').trim() || 'Staff',
+      requested_role: requestedRole === 'admin' ? 'admin' : 'kitchen',
+      status: 'pending'
+    });
+    // Ignore duplicate key errors (request already pending for this email)
+    if (error && error.code !== '23505') throw error;
   }
 
   async function fetchStaffList() {
@@ -607,18 +682,24 @@
     if (error) throw error;
   }
 
-  async function registerStaffAccount(email, password, displayName) {
+  async function registerStaffAccount(email, password, displayName, requestedRole = 'kitchen') {
     if (!supabase) throw new Error('Connect Supabase first.');
     lastUidHandled = null;
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
       password,
       options: {
-        emailRedirectTo: window.location.origin + window.location.pathname + '#/login',
         data: displayName ? { display_name: displayName.trim() } : undefined
       }
     });
     if (error) throw error;
+    // Queue the Admin Approval request immediately (Admin approves right inside Settings!)
+    await submitStaffRequest({
+      userId: data.user?.id || null,
+      email: email.trim(),
+      displayName: displayName || email.trim(),
+      requestedRole
+    });
     return data;
   }
 
@@ -707,6 +788,10 @@
     onStatus: (fn) => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     fetchPublicTable,
     fetchStaffList,
+    fetchStaffRequests,
+    approveStaffRequest,
+    rejectStaffRequest,
+    submitStaffRequest,
     saveStaffMember,
     removeStaffMember,
     uploadDishImage,
