@@ -2769,384 +2769,135 @@ body.staff-mode .menu-toolbar {
 
 
 /* ==========================================================================
-   Centered 430px Mobile-App View (Customer Menu Only)
-   Renders the customer menu as a crisp 430px phone-app column centered on
-   desktop/laptop screens while staying full-width fluid on phones <= 430px.
-   Kitchen Board, Table QR Studio, Staff Settings & Login keep full width.
+   430px Mobile Layout Tuning (Mobile Screens Only)
+   Keeps full spacious 2-column desktop layout on > 780px, while giving
+   mobile screens (up to 430px+) the exact crisp 430px proportions.
    ========================================================================== */
 
-body:has(#app[data-view="customer"]) {
-  background: var(--bg-alt);
-}
-
-#app[data-view="customer"] {
-  width: 100%;
-  max-width: 430px;
-  min-height: 100dvh;
-  margin: 0 auto;
-  background: var(--bg);
-  position: relative;
-  box-shadow: 0 0 0 1px var(--hairline), 0 22px 64px -22px rgba(31, 24, 20, 0.22);
-}
-
-@media (max-width: 430px) {
-  body:has(#app[data-view="customer"]) {
-    background: var(--bg);
+@media (max-width: 480px) {
+  .topbar-inner {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px max(12px, env(safe-area-inset-right, 0px)) 9px max(12px, env(safe-area-inset-left, 0px));
   }
-  #app[data-view="customer"] {
-    box-shadow: none;
+
+  .brand {
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 1rem;
+  }
+
+  .brand-name {
+    font-size: 1.02rem;
+    max-width: 62vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+
+  .header-table-badge,
+  .header-cart-btn,
+  .header-settings-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 6px 8px;
+    font-size: 0.76rem;
+    gap: 5px;
+  }
+
+  .main.customer-mode {
+    padding: 12px max(12px, env(safe-area-inset-right, 0px)) calc(108px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  .customer-banner {
+    padding: 18px 17px;
+    border-radius: 20px;
+    margin-bottom: 14px;
+  }
+
+  .customer-banner h1 {
+    font-size: clamp(1.38rem, 6.2vw, 1.66rem);
+    margin-bottom: 5px;
+  }
+
+  .customer-banner p {
+    font-size: 0.84rem;
+    line-height: 1.45;
+  }
+
+  /* House Signatures — 2 crisp cards + clear peek of card 3 at 430px */
+  .featured-strip {
+    grid-auto-columns: min(176px, 46%);
+    gap: 10px;
+    padding: 2px 1px 10px;
+  }
+
+  .featured-art {
+    height: 112px;
+  }
+
+  .featured-body {
+    padding: 10px 10px 11px;
+    gap: 8px;
+  }
+
+  .featured-title {
+    font-size: 0.92rem;
+  }
+
+  /* Crisp 92px dish thumbnails at 430px (scaling cleanly on smaller phones) */
+  .dish-card {
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 12px;
+    padding: 11px;
+    border-radius: 16px;
+  }
+
+  .dish-media {
+    width: 92px;
+    height: 92px;
+    border-radius: 12px;
+  }
+
+  .dish-title {
+    font-size: 0.99rem;
+    margin-bottom: 2px;
+  }
+
+  .dish-desc {
+    font-size: 0.78rem;
+    line-height: 1.38;
+  }
+
+  .dish-price {
+    font-size: 0.96rem;
   }
 }
 
-/* Header inside 430px app column */
-#app[data-view="customer"] .topbar-inner {
-  max-width: 430px;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 9px max(12px, env(safe-area-inset-right, 0px)) 9px max(12px, env(safe-area-inset-left, 0px));
-}
-
-#app[data-view="customer"] .brand {
-  gap: 8px;
-}
-
-#app[data-view="customer"] .brand-mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  font-size: 1rem;
-}
-
-#app[data-view="customer"] .brand-name {
-  font-size: 1.02rem;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#app[data-view="customer"] .brand-sub {
-  display: none;
-}
-
-#app[data-view="customer"] .topbar-actions {
-  width: 100%;
-  justify-content: space-between;
-  gap: 6px;
-  flex-wrap: nowrap;
-}
-
-#app[data-view="customer"] .header-table-badge,
-#app[data-view="customer"] .header-cart-btn,
-#app[data-view="customer"] .header-settings-btn {
-  flex: 1 1 auto;
-  justify-content: center;
-  padding: 6px 8px;
-  font-size: 0.76rem;
-  gap: 5px;
-}
-
-/* Main column */
-#app[data-view="customer"] .main.customer-mode {
-  max-width: 430px;
-  padding: 12px max(12px, env(safe-area-inset-right, 0px)) calc(108px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
-}
-
-/* Table Picker & Scanned QR bars */
-#app[data-view="customer"] .table-picker-bar,
-#app[data-view="customer"] .scanned-table-bar {
-  padding: 10px 12px;
-  margin-bottom: 12px;
-  border-radius: 14px;
-  gap: 8px;
-}
-
-#app[data-view="customer"] .table-picker-bar {
-  flex-direction: column;
-  align-items: stretch;
-}
-
-#app[data-view="customer"] #cust-table-switch {
-  width: 100% !important;
-  padding: 8px 12px !important;
-  font-size: 0.84rem !important;
-}
-
-#app[data-view="customer"] .scanned-table-num {
-  font-size: 1.02rem;
-}
-
-/* Hero Banner */
-#app[data-view="customer"] .customer-banner {
-  padding: 18px 17px;
-  border-radius: 20px;
-  margin-bottom: 14px;
-}
-
-#app[data-view="customer"] .customer-banner h1 {
-  font-size: 1.62rem;
-  margin-bottom: 5px;
-}
-
-#app[data-view="customer"] .customer-banner p {
-  font-size: 0.84rem;
-  line-height: 1.45;
-}
-
-#app[data-view="customer"] .table-pill-hero {
-  font-size: 0.72rem;
-  padding: 4px 10px;
-  gap: 5px;
-}
-
-#app[data-view="customer"] .banner-actions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
-  margin-top: 14px;
-}
-
-#app[data-view="customer"] .chip-action {
-  justify-content: center;
-  padding: 8px 9px;
-  font-size: 0.77rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* House Signatures Strip — clear scroll peek at 430px */
-#app[data-view="customer"] .featured-section {
-  margin: 2px 0 18px;
-}
-
-#app[data-view="customer"] .section-heading {
-  font-size: 1.28rem;
-  margin-bottom: 10px;
-}
-
-#app[data-view="customer"] .featured-strip {
-  grid-auto-columns: min(176px, 46%);
-  gap: 10px;
-  padding: 2px 1px 10px;
-}
-
-#app[data-view="customer"] .featured-art {
-  height: 112px;
-}
-
-#app[data-view="customer"] .featured-body {
-  padding: 10px 10px 11px;
-  gap: 8px;
-}
-
-#app[data-view="customer"] .featured-title {
-  font-size: 0.92rem;
-}
-
-/* Sticky Menu Toolbar flush beneath header */
-#app[data-view="customer"] .menu-toolbar {
-  top: var(--topbar-h, 88px);
-  padding: 9px 0 10px;
-  margin-bottom: 12px;
-}
-
-#app[data-view="customer"] .search-row {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 7px;
-  margin-bottom: 7px;
-}
-
-#app[data-view="customer"] .search-box {
-  min-width: 0;
-  width: 100%;
-  flex: none;
-}
-
-#app[data-view="customer"] .search-box input {
-  padding: 8px 12px 8px 34px;
-  font-size: 0.86rem;
-}
-
-#app[data-view="customer"] .search-box svg {
-  left: 11px;
-  width: 15px;
-  height: 15px;
-}
-
-#app[data-view="customer"] .menu-toolbar .search-row > .flex {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 1px;
-}
-
-#app[data-view="customer"] .menu-toolbar .search-row > .flex::-webkit-scrollbar {
-  display: none;
-}
-
-#app[data-view="customer"] .filter-pill {
-  padding: 5px 12px;
-  font-size: 0.78rem;
-  flex-shrink: 0;
-}
-
-/* Single-Column Dish Cards sized cleanly for 430px */
-#app[data-view="customer"] .menu-grid {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 11px;
-}
-
-#app[data-view="customer"] .dish-card {
-  grid-template-columns: 92px minmax(0, 1fr);
-  gap: 12px;
-  padding: 11px;
-  border-radius: 16px;
-}
-
-#app[data-view="customer"] .dish-media {
-  width: 92px;
-  height: 92px;
-  border-radius: 12px;
-}
-
-#app[data-view="customer"] .dish-title {
-  font-size: 0.99rem;
-  margin-bottom: 2px;
-}
-
-#app[data-view="customer"] .dish-desc {
-  font-size: 0.78rem;
-  line-height: 1.38;
-}
-
-#app[data-view="customer"] .dish-meta {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  margin-top: 9px;
-}
-
-#app[data-view="customer"] .dish-meta > div:first-child {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-#app[data-view="customer"] .dish-price {
-  font-size: 0.96rem;
-}
-
-#app[data-view="customer"] .dish-meta > .flex {
-  justify-content: flex-start !important;
-  flex-wrap: nowrap !important;
-  gap: 6px;
-}
-
-#app[data-view="customer"] .dish-meta > .flex .btn-sm {
-  padding: 6px 10px;
-  font-size: 0.76rem;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-#app[data-view="customer"] .dish-meta > .flex .qty-stepper {
-  flex: 1 1 auto;
-  justify-content: space-between;
-}
-
-/* Keep small phones <= 360px extra crisp inside app view */
 @media (max-width: 360px) {
-  #app[data-view="customer"] .dish-card {
+  .dish-card {
     grid-template-columns: 76px minmax(0, 1fr);
     gap: 10px;
     padding: 9px;
   }
-  #app[data-view="customer"] .dish-media {
+
+  .dish-media {
     width: 76px;
     height: 76px;
   }
-}
-
-/* Floating Cart Bar constrained inside centered 430px column */
-#app[data-view="customer"] .cart-bar-wrap {
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  width: 100%;
-  max-width: 430px;
-  bottom: max(12px, env(safe-area-inset-bottom, 0px));
-  padding: 0 12px;
-}
-
-#app[data-view="customer"] .cart-bar {
-  padding: 8px 10px 8px 14px;
-  gap: 8px;
-}
-
-#app[data-view="customer"] .cart-bar .btn {
-  padding: 8px 14px;
-  font-size: 0.82rem;
-}
-
-/* Bottom-Sheet Modals & Cart Drawer constrained cleanly to 430px column */
-#app[data-view="customer"] .overlay:not(.drawer-mode) {
-  align-items: flex-end;
-  justify-content: center;
-  padding: 0;
-}
-
-#app[data-view="customer"] .overlay:not(.drawer-mode) .modal {
-  width: 100%;
-  max-width: 430px;
-  max-height: 92dvh;
-  border-radius: 22px 22px 0 0;
-  border-bottom: 0;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  animation: sheetUp 0.22s var(--ease-smooth);
-}
-
-#app[data-view="customer"] .overlay.drawer-mode {
-  justify-content: center;
-  align-items: stretch;
-  padding: 0;
-}
-
-#app[data-view="customer"] .overlay.drawer-mode .drawer {
-  width: 100%;
-  max-width: 430px;
-  height: 100dvh;
-  border-left: 1px solid var(--hairline);
-  border-right: 1px solid var(--hairline);
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-/* Active Order Tracker & Footer */
-#app[data-view="customer"] .tracker-steps {
-  gap: 5px;
-}
-
-#app[data-view="customer"] .tracker-step {
-  font-size: 0.68rem;
-}
-
-#app[data-view="customer"] .site-footer {
-  margin-top: 28px;
-  padding: 18px 0 10px;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 0.78rem;
-}
-
-/* Keep Toast notifications nicely aligned on desktop */
-body:has(#app[data-view="customer"]) .toast-container {
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  width: min(406px, calc(100vw - 24px));
-  align-items: center;
 }
