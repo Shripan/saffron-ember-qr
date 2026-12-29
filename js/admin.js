@@ -259,6 +259,29 @@
             <label>Promo Minimum Order (${Store.esc(state.settings.currency)})</label>
             <input class="input" type="number" step="10" min="0" name="promoMinOrder" value="${state.settings.promoMinOrder || 0}" />
           </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Restaurant Ordering Status (#8)</label>
+            <div class="flex items-center justify-between gap-3 wrap" style="padding:12px 14px;border:1.5px solid ${state.settings.isOpen !== false ? '#9ec9b4' : '#fca5a5'};background:${state.settings.isOpen !== false ? 'var(--sage-soft)' : 'var(--danger-soft)'};border-radius:12px;">
+              <div>
+                <div class="fw-700 small" style="color:${state.settings.isOpen !== false ? 'var(--sage)' : 'var(--danger)'};">
+                  ${state.settings.isOpen !== false ? '🟢 Open — Accepting QR Orders' : '🔴 Closed / Kitchen Paused — Orders Disabled'}
+                </div>
+                <div class="xs muted">Toggle off during closing hours or peak kitchen rush. Diners can still browse the menu.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" name="isOpen" ${state.settings.isOpen !== false ? 'checked' : ''} />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Closed / Paused Notice Message</label>
+            <input class="input" name="closedMessage" value="${Store.esc(state.settings.closedMessage || '')}" placeholder="We are currently closed. Open daily 11:30 AM – 11:00 PM." />
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Google Maps Review Link (Shown on 4★ / 5★ Ratings)</label>
+            <input class="input" type="url" name="googleReviewUrl" value="${Store.esc(state.settings.googleReviewUrl || '')}" placeholder="https://g.page/r/your-restaurant/review" />
+          </div>
           <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
             <button type="submit" class="btn btn-dark" id="settings-save-btn">Save Website Settings</button>
           </div>
@@ -312,11 +335,15 @@
     const cancelledOrders = periodOrders.filter((o) => o.cancelled);
 
     let rev = 0, dineInItems = 0, parcelItems = 0;
+    const payTotals = { cash: 0, upi: 0, card: 0, unpaid: 0 };
     const dishMap = {};
     const hourMap = {};
     validOrders.forEach((o) => {
       const sub = Store.calcOrderSubtotal(o);
-      rev += Store.calcTotals(sub, Number(o.discountAmount || 0)).total;
+      const ordTot = Store.calcTotals(sub, Number(o.discountAmount || 0)).total;
+      rev += ordTot;
+      const pm = o.paid ? (['cash', 'upi', 'card'].includes(o.paymentMethod) ? o.paymentMethod : 'cash') : 'unpaid';
+      payTotals[pm] += ordTot;
       const hr = new Date(o.createdAt || Date.now()).getHours();
       hourMap[hr] = (hourMap[hr] || 0) + 1;
       (o.items || []).forEach((it) => {
@@ -376,6 +403,27 @@
               ? topDishes.map(([n, q], i) => `<div class="flex justify-between small" style="padding:3px 0;"><span>${i === 0 ? '🔥 ' : ''}${Store.esc(n)}</span><strong>${q} sold</strong></div>`).join('')
               : `<div class="xs muted">No orders in this period yet.</div>`
             }
+          </div>
+          <div class="card" style="padding:16px 18px;grid-column:1/-1;">
+            <div class="fw-700 small" style="margin-bottom:8px;">Cash vs UPI vs Card Settlement (#10)</div>
+            <div class="flex gap-3 wrap">
+              <div style="flex:1;min-width:130px;padding:10px 12px;border-radius:10px;background:var(--sage-soft);">
+                <div class="xs fw-700" style="color:var(--sage);">💵 CASH</div>
+                <div style="font-family:var(--font-display);font-size:1.25rem;font-weight:700;">${Store.formatMoney(payTotals.cash)}</div>
+              </div>
+              <div style="flex:1;min-width:130px;padding:10px 12px;border-radius:10px;background:var(--blue-soft);">
+                <div class="xs fw-700" style="color:var(--blue);">📱 UPI</div>
+                <div style="font-family:var(--font-display);font-size:1.25rem;font-weight:700;">${Store.formatMoney(payTotals.upi)}</div>
+              </div>
+              <div style="flex:1;min-width:130px;padding:10px 12px;border-radius:10px;background:var(--amber-soft);">
+                <div class="xs fw-700" style="color:var(--amber);">💳 CARD</div>
+                <div style="font-family:var(--font-display);font-size:1.25rem;font-weight:700;">${Store.formatMoney(payTotals.card)}</div>
+              </div>
+              <div style="flex:1;min-width:130px;padding:10px 12px;border-radius:10px;background:var(--bg-alt);">
+                <div class="xs fw-700 muted">⏳ OPEN / UNPAID</div>
+                <div style="font-family:var(--font-display);font-size:1.25rem;font-weight:700;">${Store.formatMoney(payTotals.unpaid)}</div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -886,7 +934,10 @@
             specialBanner: String(fd.get('specialBanner') || '').trim(),
             promoCode: String(fd.get('promoCode') || '').trim().toUpperCase(),
             promoDiscountPct: Math.min(80, Math.max(0, Number(fd.get('promoDiscountPct') || 0))),
-            promoMinOrder: Math.max(0, Number(fd.get('promoMinOrder') || 0))
+            promoMinOrder: Math.max(0, Number(fd.get('promoMinOrder') || 0)),
+            isOpen: fd.get('isOpen') === 'on',
+            closedMessage: String(fd.get('closedMessage') || '').trim(),
+            googleReviewUrl: String(fd.get('googleReviewUrl') || '').trim()
           });
           resetLogoDraft();
           App.toast('Website branding & settings saved!', 'sage');
@@ -918,12 +969,12 @@
       exportBtn.addEventListener('click', () => {
         const orders = filterOrdersByPeriod(Store.getState().orders, ui.reportPeriod);
         const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-        const header = ['OrderNo', 'Date', 'Table', 'Guest', 'Status', 'Paid', 'Cancelled', 'CancelReason', 'Promo', 'Discount', 'Subtotal', 'Tax', 'Service', 'Total', 'Items'].join(',');
+        const header = ['OrderNo', 'Date', 'Table', 'Guest', 'Status', 'Paid', 'PaymentMethod', 'Cancelled', 'CancelReason', 'Promo', 'Discount', 'Subtotal', 'Tax', 'Service', 'Total', 'Items'].join(',');
         const lines = orders.map((o) => {
           const sub = Store.calcOrderSubtotal(o);
           const tot = Store.calcTotals(sub, Number(o.discountAmount || 0));
           const itemsStr = (o.items || []).map((i) => `${i.qty}x ${i.name}${i.portion === 'half' ? ' (Half)' : ''}${i.isParcel ? ' [Parcel]' : ''}`).join('; ');
-          return [o.orderNo, new Date(o.createdAt || Date.now()).toISOString(), o.tableCode, o.guestName || '', o.status, o.paid ? 'Yes' : 'No', o.cancelled ? 'Yes' : 'No', o.cancelReason || '', o.promoCode || '', tot.discount.toFixed(2), tot.subtotal.toFixed(2), tot.tax.toFixed(2), tot.service.toFixed(2), tot.total.toFixed(2), itemsStr].map(escCsv).join(',');
+          return [o.orderNo, new Date(o.createdAt || Date.now()).toISOString(), o.tableCode, o.guestName || '', o.status, o.paid ? 'Yes' : 'No', o.paymentMethod || 'unpaid', o.cancelled ? 'Yes' : 'No', o.cancelReason || '', o.promoCode || '', tot.discount.toFixed(2), tot.subtotal.toFixed(2), tot.tax.toFixed(2), tot.service.toFixed(2), tot.total.toFixed(2), itemsStr].map(escCsv).join(',');
         });
         const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
