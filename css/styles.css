@@ -2373,3 +2373,396 @@ a { color: inherit; text-decoration: none; }
   .modal-body, .drawer-body { padding: 18px; }
   .modal-foot, .drawer-foot { padding: 14px 18px; }
 }
+
+
+/* ==========================================================================
+   Adaptive Mobile Screen Sizing Layer
+   Ensures the menu scales fluidly across 320px, 360px, 390px, 430px & tablets
+   with zero clipping, awkward wraps, or sticky-header overlap.
+   ========================================================================== */
+
+html, body {
+  overflow-x: clip;
+}
+
+.topbar {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.menu-toolbar {
+  top: var(--topbar-h, 60px);
+}
+
+body.staff-mode .menu-toolbar {
+  top: var(--topbar-h, 102px);
+}
+
+/* Always keep House Signatures peeking cleanly on every phone width */
+.featured-strip {
+  grid-auto-columns: minmax(min(220px, 66vw), 1fr);
+}
+
+/* Tablet & Phone (<= 780px) */
+@media (max-width: 780px) {
+  .topbar-inner {
+    padding: 8px max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+    gap: 8px;
+  }
+
+  .brand {
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 1rem;
+  }
+
+  .brand-name {
+    font-size: clamp(0.94rem, 4vw, 1.08rem);
+    max-width: 44vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-sub {
+    font-size: 0.62rem;
+    letter-spacing: 0.04em;
+  }
+
+  .topbar-actions {
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+
+  .header-table-badge,
+  .header-cart-btn,
+  .header-settings-btn {
+    padding: 6px 10px;
+    font-size: 0.76rem;
+    gap: 5px;
+  }
+
+  .main {
+    padding: 12px max(12px, env(safe-area-inset-right, 0px)) calc(108px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  /* Sleeker Table Picker & Scanned QR bars */
+  .table-picker-bar,
+  .scanned-table-bar {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border-radius: 14px;
+    gap: 8px;
+  }
+
+  .table-picker-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .table-picker-bar .select,
+  #cust-table-switch {
+    width: 100% !important;
+    padding: 8px 12px !important;
+    font-size: 0.84rem !important;
+  }
+
+  .scanned-table-num {
+    font-size: 1.02rem;
+  }
+
+  /* Proportional Hero Banner */
+  .customer-banner {
+    padding: clamp(16px, 4.5vw, 22px);
+    border-radius: 20px;
+    margin-bottom: 14px;
+  }
+
+  .customer-banner h1 {
+    font-size: clamp(1.38rem, 6.2vw, 1.78rem);
+    margin-bottom: 5px;
+  }
+
+  .customer-banner p {
+    font-size: clamp(0.8rem, 3.3vw, 0.88rem);
+    line-height: 1.45;
+  }
+
+  .table-pill-hero {
+    font-size: 0.72rem;
+    padding: 4px 10px;
+    gap: 5px;
+  }
+
+  /* Neat 2x2 Action Button Grid inside Hero Banner */
+  .banner-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin-top: 14px;
+  }
+
+  .chip-action {
+    justify-content: center;
+    padding: 8px 9px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Compact Signature Cards */
+  .featured-section {
+    margin: 2px 0 18px;
+  }
+
+  .section-heading {
+    font-size: clamp(1.16rem, 4.8vw, 1.34rem);
+    margin-bottom: 10px;
+  }
+
+  .featured-strip {
+    gap: 11px;
+    padding: 2px 1px 10px;
+  }
+
+  .featured-art {
+    height: clamp(104px, 28vw, 126px);
+  }
+
+  .featured-body {
+    padding: 10px 11px 11px;
+    gap: 8px;
+  }
+
+  .featured-title {
+    font-size: clamp(0.88rem, 3.6vw, 0.98rem);
+  }
+
+  /* Compact Sticky Search & Single-Row Scrollable Pills */
+  .menu-toolbar {
+    padding: 8px 0 9px;
+    margin-bottom: 12px;
+  }
+
+  .search-row {
+    gap: 7px;
+    margin-bottom: 7px;
+  }
+
+  .search-box input {
+    padding: 8px 12px 8px 34px;
+    font-size: 0.86rem;
+  }
+
+  .search-box svg {
+    left: 11px;
+    width: 15px;
+    height: 15px;
+  }
+
+  .menu-toolbar .search-row > .flex {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 1px;
+  }
+  .menu-toolbar .search-row > .flex::-webkit-scrollbar { display: none; }
+
+  .filter-pill {
+    padding: 5px 12px;
+    font-size: 0.78rem;
+    flex-shrink: 0;
+  }
+
+  /* Adaptive Dish Cards — fluid image + non-wrapping action layout */
+  .menu-grid {
+    gap: 11px;
+  }
+
+  .dish-card {
+    grid-template-columns: clamp(82px, 23vw, 102px) minmax(0, 1fr);
+    gap: clamp(10px, 2.8vw, 13px);
+    padding: clamp(10px, 2.8vw, 12px);
+    border-radius: 15px;
+  }
+
+  .dish-media {
+    width: clamp(82px, 23vw, 102px);
+    height: clamp(82px, 23vw, 102px);
+    border-radius: 11px;
+  }
+
+  .dish-title {
+    font-size: clamp(0.94rem, 3.9vw, 1.04rem);
+    margin-bottom: 2px;
+  }
+
+  .dish-desc {
+    font-size: clamp(0.76rem, 3.1vw, 0.82rem);
+    line-height: 1.38;
+  }
+
+  .dish-meta {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-top: 9px;
+  }
+
+  .dish-meta > div:first-child {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .dish-price {
+    font-size: clamp(0.92rem, 3.8vw, 1rem);
+  }
+
+  .dish-meta > .flex {
+    justify-content: flex-start !important;
+    flex-wrap: nowrap !important;
+    gap: 6px;
+  }
+
+  .dish-meta > .flex .btn-sm {
+    padding: 6px 10px;
+    font-size: 0.76rem;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .dish-meta > .flex .qty-stepper {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+
+  /* Safe-area Floating Cart Bar */
+  .cart-bar-wrap {
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    padding: 0 12px;
+  }
+
+  .cart-bar {
+    padding: 8px 10px 8px 14px;
+    gap: 8px;
+  }
+
+  .cart-bar .btn {
+    padding: 8px 14px;
+    font-size: 0.82rem;
+  }
+
+  /* Native Mobile Bottom-Sheet Modals & Full-Screen Cart Drawer */
+  .overlay:not(.drawer-mode) {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .overlay:not(.drawer-mode) .modal {
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    animation: sheetUp 0.22s var(--ease-smooth);
+  }
+
+  .drawer {
+    max-width: 100%;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* Active Order Tracker */
+  .tracker-steps {
+    gap: 5px;
+  }
+
+  .tracker-step {
+    font-size: 0.68rem;
+  }
+
+  /* Footer */
+  .site-footer {
+    margin-top: 28px;
+    padding: 18px 0 10px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 0.78rem;
+  }
+}
+
+/* Compact single-row header feel & extra tight phones (<= 430px) */
+@media (max-width: 430px) {
+  .brand-sub {
+    display: none;
+  }
+
+  .brand-name {
+    max-width: 56vw;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .header-table-badge,
+  .header-cart-btn,
+  .header-settings-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 6px 8px;
+    font-size: 0.74rem;
+  }
+
+  .dish-card {
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 10px;
+    padding: 9px;
+  }
+
+  .dish-media {
+    width: 78px;
+    height: 78px;
+  }
+
+  .dish-meta > .flex .btn-sm {
+    padding: 6px 8px;
+    font-size: 0.73rem;
+  }
+
+  .featured-strip {
+    grid-auto-columns: minmax(192px, 68vw);
+  }
+}
+
+/* Very small phones (<= 340px) */
+@media (max-width: 340px) {
+  .banner-actions {
+    grid-template-columns: 1fr;
+  }
+
+  .dish-card {
+    grid-template-columns: 68px minmax(0, 1fr);
+  }
+
+  .dish-media {
+    width: 68px;
+    height: 68px;
+  }
+}
+
+@keyframes sheetUp {
+  from { opacity: 0.4; transform: translate3d(0, 32px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
