@@ -95,6 +95,9 @@
     promoMinOrder: Number(r.promo_min_order || 0),
     freeParcelOver: Number(r.free_parcel_over || 0),
     specialBanner: r.special_banner || '',
+    isOpen: r.is_open !== false,
+    closedMessage: r.closed_message || 'We are currently paused or closed for new QR orders. Please check our opening hours or speak with our staff.',
+    googleReviewUrl: r.google_review_url || '',
     baseUrl: r.base_url,
     accent: r.accent || '#c84b31'
   });
@@ -168,6 +171,7 @@
     cancelReason: r.cancel_reason || '',
     cancelledAt: r.cancelled_at ? new Date(r.cancelled_at).getTime() : null,
     cancelledBy: r.cancelled_by || '',
+    paymentMethod: r.payment_method || (r.paid ? 'cash' : 'unpaid'),
     paid: Boolean(r.paid),
     tipAmount: Number(r.tip_amount || 0),
     customerUid: r.customer_uid,
@@ -645,6 +649,9 @@
         promo_min_order: Number(settings.promoMinOrder || 0),
         free_parcel_over: Number(settings.freeParcelOver || 0),
         special_banner: String(settings.specialBanner || '').trim(),
+        is_open: settings.isOpen !== false,
+        closed_message: String(settings.closedMessage || '').trim(),
+        google_review_url: String(settings.googleReviewUrl || '').trim(),
         base_url: String(settings.baseUrl || ''),
         accent: String(settings.accent || '#c84b31')
       });
@@ -723,12 +730,14 @@
       if (error) throw error;
     },
 
-    async settleTableBill(tableId, _orders, _alerts, tipAmount = 0) {
+    async settleTableBill(tableId, _orders, _alerts, tipAmount = 0, paymentMethod = 'cash') {
+      const pm = ['cash', 'upi', 'card', 'other'].includes(paymentMethod) ? paymentMethod : 'cash';
       const { error: oErr } = await supabase
         .from('restaurant_orders')
-        .update({ paid: true, status: 'served', tip_amount: Number(tipAmount || 0), paid_at: new Date().toISOString() })
+        .update({ paid: true, status: 'served', tip_amount: Number(tipAmount || 0), payment_method: pm, paid_at: new Date().toISOString() })
         .eq('table_id', tableId)
-        .eq('paid', false);
+        .eq('paid', false)
+        .eq('cancelled', false);
       if (oErr) throw oErr;
       const { error: aErr } = await supabase
         .from('restaurant_service_alerts')
