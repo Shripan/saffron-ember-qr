@@ -1,0 +1,19 @@
+{
+  "name": "GRILL AROMA — Table QR Ordering",
+  "short_name": "GRILL AROMA",
+  "description": "Dine-in Table QR ordering menu, live kitchen board, and restaurant management.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#faf6f0",
+  "theme_color": "#c84b31",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
