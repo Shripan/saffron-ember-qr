@@ -929,15 +929,30 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     if (route.view === 'kitchen' || route.view === 'customer') render();
   }, 30000);
 
+  function syncTopbarHeight() {
+    const bar = document.querySelector('.topbar');
+    if (bar) {
+      document.documentElement.style.setProperty('--topbar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     const syncBtn = document.getElementById('cloud-sync-btn');
     if (syncBtn) syncBtn.addEventListener('click', () => { ui.cloudModalOpen = true; renderCloudModal(); });
+
+    const bar = document.querySelector('.topbar');
+    if (bar && typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(syncTopbarHeight);
+      ro.observe(bar);
+    }
+    window.addEventListener('resize', syncTopbarHeight, { passive: true });
 
     if (global.CloudSync) {
       global.CloudSync.onStatus(() => render());
       global.CloudSync.init();
     }
     render();
+    syncTopbarHeight();
   });
 
   global.App = {
