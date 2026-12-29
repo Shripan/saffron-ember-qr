@@ -34,8 +34,15 @@
                 <span class="muted small">${Store.esc(al.message)}</span>
                 <span class="xs muted">· ${Store.timeAgo(al.createdAt)}</span>
               </div>
-              <div class="flex gap-2">
-                ${al.type === 'bill' ? `<button class="btn btn-sage btn-sm" data-k-act="settle" data-table="${Store.esc(al.tableId)}">Settle Bill (${Store.formatMoney(Store.getTableOpenTotal(al.tableId))})</button>` : ''}
+              <div class="flex gap-2 wrap items-center">
+                ${al.type === 'bill' ? `
+                  <select class="select" data-k-pm="${Store.esc(al.tableId)}" style="width:auto;padding:4px 8px;font-size:0.78rem;">
+                    <option value="cash">💵 Cash</option>
+                    <option value="upi">📱 UPI</option>
+                    <option value="card">💳 Card</option>
+                  </select>
+                  <button class="btn btn-sage btn-sm" data-k-act="settle" data-table="${Store.esc(al.tableId)}">Settle (${Store.formatMoney(Store.getTableOpenTotal(al.tableId))})</button>
+                ` : ''}
                 <button class="btn btn-outline btn-sm" data-k-act="resolve" data-id="${Store.esc(al.id)}">Done ✓</button>
               </div>
             </div>
@@ -93,7 +100,14 @@
                         ${isAdmin ? `<button class="btn btn-ghost btn-sm" style="color:var(--danger);padding:4px 8px;font-size:0.74rem;" data-k-act="void" data-id="${Store.esc(ord.id)}" data-no="${ord.orderNo}">Void</button>` : ''}
                         ${col.next
                           ? `<button class="btn ${col.key === 'preparing' ? 'btn-sage' : 'btn-primary'} btn-sm" data-k-act="advance" data-id="${Store.esc(ord.id)}" data-status="${col.next}">${col.nextLabel}</button>`
-                          : `<button class="btn btn-outline btn-sm" data-k-act="settle" data-table="${Store.esc(ord.tableId)}">Close &amp; Pay Table</button>`
+                          : `<div class="flex gap-1 items-center">
+                              <select class="select" data-k-pm="${Store.esc(ord.tableId)}" style="width:auto;padding:3px 6px;font-size:0.74rem;">
+                                <option value="cash">💵 Cash</option>
+                                <option value="upi">📱 UPI</option>
+                                <option value="card">💳 Card</option>
+                              </select>
+                              <button class="btn btn-sage btn-sm" data-k-act="settle" data-table="${Store.esc(ord.tableId)}">Paid ✓</button>
+                            </div>`
                         }
                       </div>
                     </div>
@@ -158,8 +172,10 @@
           Store.resolveAlert(btn.dataset.id);
           App.toast('Service request marked done');
         } else if (act === 'settle') {
-          Store.settleTableBill(btn.dataset.table, 0);
-          App.toast('Table tab settled & cleared!', 'sage');
+          const pmSel = container.querySelector(`[data-k-pm="${btn.dataset.table}"]`);
+          const pm = pmSel ? pmSel.value : 'cash';
+          Store.settleTableBill(btn.dataset.table, 0, pm);
+          App.toast(`Table bill settled (${pm.toUpperCase()})!`, 'sage');
         } else if (act === 'toggle-sound') {
           const cur = Store.getState().settings.soundEnabled;
           Store.updateSettings({ soundEnabled: !cur });
