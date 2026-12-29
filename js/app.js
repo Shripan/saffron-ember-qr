@@ -11,8 +11,15 @@
     loginTab: 'signin', // 'signin' | 'signup'
     redirectAfterLogin: null,
     loginError: '',
-    loginNotice: ''
+    loginNotice: '',
+    installPrompt: null
   };
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    ui.installPrompt = e;
+    if (global.App && global.App.render) global.App.render();
+  });
 
   function parseRoute() {
     const searchParams = new URLSearchParams(window.location.search);
@@ -782,25 +789,29 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const existingGuestTable = document.getElementById('guest-table-pill');
     const existingGuestSettings = document.getElementById('guest-settings-btn');
     const existingStaffOut = document.getElementById('staff-signout-btn');
+    const existingInstallBtn = document.getElementById('pwa-install-btn');
     if (existingGuestCart) existingGuestCart.remove();
     if (existingGuestTable) existingGuestTable.remove();
     if (existingGuestSettings) existingGuestSettings.remove();
     if (existingStaffOut) existingStaffOut.remove();
+    if (existingInstallBtn) existingInstallBtn.remove();
+
+    const tUi = (k, fb) => (global.I18N ? global.I18N.t(k) : fb);
 
     if (isGuest) {
       navEl.style.display = 'none';
       if (actionsEl && activeTable) {
         const authBtnHref = isStaffAuthed ? '#/admin' : '#/login';
         const authBtnIcon = isStaffAuthed ? '⚙️' : '🔒';
-        const authBtnLabel = isStaffAuthed ? 'Settings' : 'Staff Login';
+        const authBtnLabel = isStaffAuthed ? tUi('settings', 'Settings') : tUi('staffLogin', 'Staff Login');
         actionsEl.insertAdjacentHTML(
           'beforeend',
           `<span id="guest-table-pill" class="header-table-badge">📍 ${Store.esc(activeTable.name)}${route.scanned ? ` · ${Store.esc(activeTable.code)}` : ''}</span>
            <button type="button" id="guest-cart-pill" class="header-cart-btn">
-             🛒 <span>${cartCount > 0 ? `Order (${cartCount})` : 'Tray'}</span>
+             🛒 <span>${cartCount > 0 ? `${Store.esc(tUi('order', 'Order'))} (${cartCount})` : Store.esc(tUi('tray', 'Tray'))}</span>
            </button>
            <a href="${authBtnHref}" id="guest-settings-btn" class="header-settings-btn" title="${isStaffAuthed ? 'Open Staff Settings' : 'Staff & Admin Login'}">
-             <span aria-hidden="true">${authBtnIcon}</span><span>${authBtnLabel}</span>
+             <span aria-hidden="true">${authBtnIcon}</span><span>${Store.esc(authBtnLabel)}</span>
            </a>`
         );
         actionsEl.querySelector('#guest-cart-pill').addEventListener('click', () => {
@@ -829,6 +840,20 @@ on conflict (user_id) do update set role = 'admin';</textarea>
           </a>
         `;
       if (actionsEl) {
+        if (ui.installPrompt) {
+          actionsEl.insertAdjacentHTML(
+            'beforeend',
+            `<button type="button" id="pwa-install-btn" class="btn btn-primary btn-sm">📲 Install App</button>`
+          );
+          actionsEl.querySelector('#pwa-install-btn').addEventListener('click', async () => {
+            try {
+              ui.installPrompt.prompt();
+              await ui.installPrompt.userChoice;
+            } catch (_) {}
+            ui.installPrompt = null;
+            render();
+          });
+        }
         actionsEl.insertAdjacentHTML(
           'beforeend',
           `<button type="button" id="staff-signout-btn" class="btn btn-outline btn-sm">Sign Out</button>`
