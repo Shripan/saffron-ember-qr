@@ -2901,3 +2901,81 @@ body.staff-mode .menu-toolbar {
     height: 76px;
   }
 }
+
+
+/* ==========================================================================
+   1280px Desktop Layout Tuning (Desktop Screens >= 1024px)
+   Aligns header, hero, House Signatures, toolbar & menu grid to a crisp
+   1280px canvas while preserving the 430px mobile layout on phones.
+   ========================================================================== */
+
+@media (min-width: 1024px) {
+  .topbar-inner,
+  .main,
+  .main.customer-mode {
+    max-width: 1280px;
+  }
+
+  .main.customer-mode {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .topbar-inner {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+
+  .featured-art {
+    height: 152px;
+  }
+}
+
+@media (min-width: 1120px) {
+  .menu-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .dish-card {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 13px;
+    padding: 13px;
+  }
+
+  .dish-media {
+    width: 104px;
+    height: 104px;
+  }
+
+  .dish-meta {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .dish-meta > div:first-child {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .dish-meta > .flex {
+    justify-content: flex-start !important;
+    flex-wrap: nowrap !important;
+    gap: 6px;
+  }
+
+  .dish-meta > .flex .btn-sm {
+    flex: 1 1 auto;
+    padding: 6px 10px;
+    font-size: 0.78rem;
+  }
+
+  .dish-meta > .flex .qty-stepper {
+    flex: 1 1 auto;
+    justify-content: space-between;
+  }
+}
