@@ -11,6 +11,7 @@
     cartOpen: false,
     billOpen: false,
     feedbackOpen: false,
+    feedbackSubmittedRating: 0,
     feedbackRating: 5,
     promoInput: '',
     customItemId: null,
@@ -52,7 +53,11 @@
   }
 
   function renderCustomer(container, ctx) {
+    const t = (k) => (global.I18N ? global.I18N.t(k) : k);
+    const tCat = (c) => (global.I18N ? global.I18N.cat(c) : c);
+    const lang = global.I18N ? global.I18N.getLang() : 'en';
     const state = Store.getState();
+    const isStoreOpen = state.settings.isOpen !== false;
     const { tableCode, sig, scanned } = ctx;
     const normCode = String(tableCode || '').trim().toUpperCase();
     const cloudStatus = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local' };
@@ -191,7 +196,7 @@
                     <div class="xs muted">${Store.esc(item.prepTime || '12 min')}</div>
                   </div>
                   ${!item.available
-                    ? `<span class="badge badge-neutral">Sold Out</span>`
+                    ? `<span class="badge badge-neutral">${Store.esc(t('soldOut'))}</span>`
                     : `<div class="flex items-center gap-1 wrap" style="justify-content:flex-end;">
                         ${qty > 0
                           ? `<div class="qty-stepper">
@@ -199,9 +204,9 @@
                               <span>${qty}</span>
                               <button data-act="customize" data-id="${Store.esc(item.id)}" aria-label="Add another">+</button>
                             </div>`
-                          : `<button class="btn btn-outline btn-sm" data-act="customize" data-id="${Store.esc(item.id)}">+ Add</button>`
+                          : `<button class="btn btn-outline btn-sm" data-act="customize" data-id="${Store.esc(item.id)}" ${isStoreOpen ? '' : 'disabled'}>${Store.esc(t('add'))}</button>`
                         }
-                        <button class="btn btn-sm" style="background:var(--amber-soft);color:var(--amber);border:1px solid #f0cb7a;" data-act="customize-parcel" data-id="${Store.esc(item.id)}" title="Order ${Store.esc(item.name)} as Parcel (+${Store.formatMoney(state.settings.parcelCharge ?? 20)})">📦 Parcel</button>
+                        <button class="btn btn-sm" style="background:var(--amber-soft);color:var(--amber);border:1px solid #f0cb7a;" data-act="customize-parcel" data-id="${Store.esc(item.id)}" ${isStoreOpen ? '' : 'disabled'} title="Order ${Store.esc(item.name)} as Parcel (+${Store.formatMoney(state.settings.parcelCharge ?? 20)})">📦 ${Store.esc(t('parcel'))}</button>
                       </div>`
                   }
                 </div>
@@ -220,7 +225,7 @@
                 <div class="xs" style="color:rgba(250,246,240,0.72);">For ${Store.esc(table.name)} (${Store.esc(table.code)})</div>
               </div>
             </div>
-            <button class="btn btn-primary" data-act="open-cart">View Order →</button>
+            <button class="btn btn-primary" data-act="open-cart">${Store.esc(t('viewOrder'))} →</button>
           </div>
         </div>`
       : '';
@@ -228,30 +233,39 @@
     const pickerBar = scanned
       ? `<div class="scanned-table-bar">
           <div class="flex items-center gap-2 wrap">
-            <span class="badge badge-sage">✓ QR Connected</span>
+            <span class="badge badge-sage">✓ ${Store.esc(t('qrConnected'))}</span>
             <div>
-              <div class="scanned-table-num">Ordering for ${Store.esc(table.name)} <span class="mono xs muted" style="font-weight:600;">(${Store.esc(table.code)})</span></div>
-              <div class="xs" style="color:var(--sage);">${Store.esc(table.zone)} · Every dish you add goes straight to ${Store.esc(table.name)}</div>
+              <div class="scanned-table-num">${Store.esc(t('orderingFor'))} ${Store.esc(table.name)} <span class="mono xs muted" style="font-weight:600;">(${Store.esc(table.code)})</span></div>
+              <div class="xs" style="color:var(--sage);">${Store.esc(table.zone)} · ${Store.esc(t('goesTo'))} ${Store.esc(table.name)}</div>
             </div>
           </div>
           <span class="badge badge-dark">${Store.esc(table.code)}</span>
         </div>`
       : `<div class="table-picker-bar">
           <div class="flex items-center gap-2 wrap">
-            <span class="badge badge-accent">Dine-In</span>
-            <span class="small fw-600">Seated at a table? Select your table number (or scan the QR on your table):</span>
+            <span class="badge badge-accent">${Store.esc(t('dineIn'))}</span>
+            <span class="small fw-600">${Store.esc(t('selectTable'))}</span>
           </div>
           <select class="select" id="cust-table-switch" aria-label="Choose your table" style="width:auto;padding:7px 12px;font-size:0.84rem;border-radius:99px;font-weight:600;">
             ${tableOptions}
           </select>
         </div>`;
 
+    const closedBanner = !isStoreOpen
+      ? `<div class="alerts-banner" style="background:var(--danger-soft);border-color:#fca5a5;margin-bottom:16px;">
+          <div class="flex items-center gap-2 wrap">
+            <span class="badge badge-danger">● ${Store.esc(t('ordersPaused'))}</span>
+            <span class="small fw-600" style="color:var(--danger);">${Store.esc(state.settings.closedMessage || 'We are currently closed or paused for new orders.')}</span>
+          </div>
+        </div>`
+      : '';
+
     const signatureDishes = state.menu.filter((m) => m.chefPick && m.available).slice(0, 4);
     const showFeatured = !ui.search.trim() && ui.category === 'All' && ui.diet === 'all' && signatureDishes.length > 0;
     const featuredHTML = showFeatured
       ? `<section class="featured-section">
-          <div class="section-eyebrow">Chef's Selection</div>
-          <h2 class="section-heading">House Signatures</h2>
+          <div class="section-eyebrow">${Store.esc(t('chefsSelection'))}</div>
+          <h2 class="section-heading">${Store.esc(t('signatures'))}</h2>
           <div class="featured-strip">
             ${signatureDishes.map((item) => {
               const q = cartQtyForDish(cart, item.id);
@@ -304,25 +318,34 @@
     container.innerHTML = `
       ${pickerBar}
 
+      ${closedBanner}
+
       ${tokenWarning}
 
       <section class="customer-banner">
-        <div class="table-pill-hero">
-          <span>📍 ${Store.esc(table.name)}</span>
-          <span style="opacity:0.5">•</span>
-          <span>${Store.esc(table.zone)}</span>
-          <span style="opacity:0.5">•</span>
-          <span class="mono">${Store.esc(table.code)}</span>
+        <div class="flex items-center justify-between gap-2 wrap" style="margin-bottom:12px;">
+          <div class="table-pill-hero" style="margin-bottom:0;">
+            <span>📍 ${Store.esc(table.name)}</span>
+            <span style="opacity:0.5">•</span>
+            <span>${Store.esc(table.zone)}</span>
+            <span style="opacity:0.5">•</span>
+            <span class="mono">${Store.esc(table.code)}</span>
+          </div>
+          <div class="flex gap-1" role="group" aria-label="Menu language" style="position:relative;z-index:2;background:rgba(255,255,255,0.12);padding:3px;border-radius:99px;border:1px solid rgba(255,255,255,0.2);">
+            ${[['en', 'EN'], ['hi', 'हिंदी'], ['bn', 'বাংলা']].map(([code, lbl]) => `
+              <button type="button" data-lang="${code}" style="border:0;padding:4px 10px;border-radius:99px;font-size:0.74rem;font-weight:700;background:${lang === code ? '#faf6f0' : 'transparent'};color:${lang === code ? '#1f1814' : '#faf6f0'};">${lbl}</button>
+            `).join('')}
+          </div>
         </div>
         <h1>${Store.esc(state.settings.restaurantName)}</h1>
         <p>${Store.esc(state.settings.tagline)} — browse our seasonal menu, customize every dish, and send your order straight to the kitchen from ${Store.esc(table.name)}.</p>
         <div class="banner-actions">
-          <button class="chip-action highlight" data-act="call-waiter">🔔 Call Waiter</button>
-          <button class="chip-action" data-act="request-water">💧 Request Water</button>
+          <button class="chip-action highlight" data-act="call-waiter">🔔 ${Store.esc(t('callWaiter'))}</button>
+          <button class="chip-action" data-act="request-water">💧 ${Store.esc(t('requestWater'))}</button>
           <button class="chip-action" data-act="open-bill">
-            🧾 ${tableOrders.length ? `My Bill · ${Store.formatMoney(totalOpen)}` : 'Request Bill'}
+            🧾 ${tableOrders.length ? `${Store.esc(t('myBill'))} · ${Store.formatMoney(totalOpen)}` : Store.esc(t('requestBill'))}
           </button>
-          <button class="chip-action" data-act="open-feedback">⭐ Rate Meal</button>
+          <button class="chip-action" data-act="open-feedback">⭐ ${Store.esc(t('rateMeal'))}</button>
         </div>
       </section>
 
@@ -347,17 +370,17 @@
         <div class="search-row">
           <div class="search-box">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-            <input class="input" id="cust-search" type="search" placeholder="Search dishes, ingredients..." value="${Store.esc(ui.search)}" />
+            <input class="input" id="cust-search" type="search" placeholder="${Store.esc(t('searchPlaceholder'))}" value="${Store.esc(ui.search)}" />
           </div>
           <div class="flex gap-1 wrap">
-            ${[['all', 'All'], ['veg', 'Veg'], ['spicy', 'Spicy'], ['chef', "Chef's"]].map(([k, lbl]) =>
-              `<button class="filter-pill ${ui.diet === k ? 'active' : ''}" data-diet="${k}">${lbl}</button>`
+            ${[['all', t('all')], ['veg', t('veg')], ['spicy', t('spicy')], ['chef', t('chefs')]].map(([k, lbl]) =>
+              `<button class="filter-pill ${ui.diet === k ? 'active' : ''}" data-diet="${k}">${Store.esc(lbl)}</button>`
             ).join('')}
           </div>
         </div>
         <div class="pill-row">
           ${categories.map((cat) =>
-            `<button class="filter-pill ${ui.category === cat ? 'active' : ''}" data-cat="${Store.esc(cat)}">${Store.esc(cat)}</button>`
+            `<button class="filter-pill ${ui.category === cat ? 'active' : ''}" data-cat="${Store.esc(cat)}">${Store.esc(tCat(cat))}</button>`
           ).join('')}
         </div>
       </div>
@@ -683,31 +706,49 @@
   }
 
   function renderFeedbackModal(state, table) {
+    const gUrl = (state.settings.googleReviewUrl || '').trim();
+    const submitted = ui.feedbackSubmittedRating > 0;
+    const askGoogle = submitted && ui.feedbackSubmittedRating >= 4 && gUrl && /^https?:\/\//i.test(gUrl);
+
     return `
       <div class="overlay" data-overlay="feedback">
         <div class="modal" role="dialog" aria-modal="true">
           <div class="modal-head">
-            <h2 class="modal-title">Rate Your Experience</h2>
+            <h2 class="modal-title">${submitted ? 'Thank You!' : 'Rate Your Experience'}</h2>
             <button class="btn btn-ghost btn-icon" data-act="close-modals">✕</button>
           </div>
-          <form id="feedback-form">
-            <div class="modal-body flex-col gap-3" style="text-align:center;">
-              <p class="small muted" style="margin:0;">How was your meal at <strong>${Store.esc(state.settings.restaurantName)}</strong> (${Store.esc(table.name)})?</p>
-              <div class="flex gap-2" style="justify-content:center;font-size:2rem;">
-                ${[1, 2, 3, 4, 5].map((n) => `
-                  <button type="button" data-star="${n}" style="border:0;background:transparent;font-size:2rem;line-height:1;opacity:${n <= ui.feedbackRating ? 1 : 0.28};transform:scale(${n <= ui.feedbackRating ? 1.08 : 0.94});" aria-label="${n} star">⭐</button>
-                `).join('')}
+          ${submitted
+            ? `<div class="modal-body flex-col gap-3" style="text-align:center;">
+                <div style="font-size:2.4rem;">${ui.feedbackSubmittedRating >= 4 ? '🥳' : '🙏'}</div>
+                <p class="small muted" style="margin:0;">We received your <strong>${ui.feedbackSubmittedRating}★</strong> feedback for <strong>${Store.esc(state.settings.restaurantName)}</strong>.</p>
+                ${askGoogle ? `
+                  <div class="card" style="padding:14px;background:var(--sage-soft);border-color:#9ec9b4;">
+                    <div class="fw-700 small" style="color:var(--sage);margin-bottom:6px;">Loved your meal? Share it on Google!</div>
+                    <a href="${Store.esc(gUrl)}" target="_blank" rel="noopener" class="btn btn-sage">⭐ Post on Google Reviews →</a>
+                  </div>` : ''}
               </div>
-              <div class="field" style="text-align:left;">
-                <label for="fb-comment">Comment (Optional)</label>
-                <textarea id="fb-comment" class="textarea" name="comment" placeholder="What did you love? Any suggestions?"></textarea>
-              </div>
-            </div>
-            <div class="modal-foot">
-              <button type="button" class="btn btn-outline" data-act="close-modals">Cancel</button>
-              <button type="submit" class="btn btn-primary">Submit Feedback</button>
-            </div>
-          </form>
+              <div class="modal-foot">
+                <button type="button" class="btn btn-dark" data-act="close-modals">Done</button>
+              </div>`
+            : `<form id="feedback-form">
+                <div class="modal-body flex-col gap-3" style="text-align:center;">
+                  <p class="small muted" style="margin:0;">How was your meal at <strong>${Store.esc(state.settings.restaurantName)}</strong> (${Store.esc(table.name)})?</p>
+                  <div class="flex gap-2" style="justify-content:center;font-size:2rem;">
+                    ${[1, 2, 3, 4, 5].map((n) => `
+                      <button type="button" data-star="${n}" style="border:0;background:transparent;font-size:2rem;line-height:1;opacity:${n <= ui.feedbackRating ? 1 : 0.28};transform:scale(${n <= ui.feedbackRating ? 1.08 : 0.94});" aria-label="${n} star">⭐</button>
+                    `).join('')}
+                  </div>
+                  <div class="field" style="text-align:left;">
+                    <label for="fb-comment">Comment (Optional)</label>
+                    <textarea id="fb-comment" class="textarea" name="comment" placeholder="What did you love? Any suggestions?"></textarea>
+                  </div>
+                </div>
+                <div class="modal-foot">
+                  <button type="button" class="btn btn-outline" data-act="close-modals">Cancel</button>
+                  <button type="submit" class="btn btn-primary">Submit Feedback</button>
+                </div>
+              </form>`
+          }
         </div>
       </div>`;
   }
@@ -732,6 +773,12 @@
         if (next) { next.focus(); next.setSelectionRange(pos, pos); }
       });
     }
+
+    container.querySelectorAll('[data-lang]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        if (global.I18N) global.I18N.setLang(btn.dataset.lang);
+      })
+    );
 
     container.querySelectorAll('[data-cat]').forEach((btn) =>
       btn.addEventListener('click', () => { ui.category = btn.dataset.cat; rerender(); })
@@ -770,14 +817,14 @@
       b.addEventListener('click', () => { ui.billOpen = true; rerender(); })
     );
     container.querySelectorAll('[data-act="open-feedback"]').forEach((b) =>
-      b.addEventListener('click', () => { ui.billOpen = false; ui.feedbackOpen = true; rerender(); })
+      b.addEventListener('click', () => { ui.billOpen = false; ui.feedbackSubmittedRating = 0; ui.feedbackOpen = true; rerender(); })
     );
     container.querySelectorAll('[data-act="close-modals"]').forEach((b) =>
-      b.addEventListener('click', () => { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; ui.feedbackOpen = false; rerender(); })
+      b.addEventListener('click', () => { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; ui.feedbackOpen = false; ui.feedbackSubmittedRating = 0; rerender(); })
     );
     container.querySelectorAll('[data-overlay]').forEach((ov) =>
       ov.addEventListener('click', (e) => {
-        if (e.target === ov) { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; ui.feedbackOpen = false; rerender(); }
+        if (e.target === ov) { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; ui.feedbackOpen = false; ui.feedbackSubmittedRating = 0; rerender(); }
       })
     );
     container.querySelectorAll('[data-star]').forEach((btn) =>
@@ -799,9 +846,17 @@
           if (global.CloudSync && global.CloudSync.getStatus().mode === 'cloud') {
             await global.CloudSync.submitFeedback({ tableCode: table.code, rating: ui.feedbackRating, comment });
           }
-          ui.feedbackOpen = false;
-          App.toast(`Thank you for your ${ui.feedbackRating}★ feedback!`, 'sage');
-          rerender();
+          const gUrl = (Store.getState().settings.googleReviewUrl || '').trim();
+          if (ui.feedbackRating >= 4 && gUrl && /^https?:\/\//i.test(gUrl)) {
+            ui.feedbackSubmittedRating = ui.feedbackRating;
+            App.toast(`Thank you for your ${ui.feedbackRating}★ rating!`, 'sage');
+            rerender();
+          } else {
+            ui.feedbackOpen = false;
+            ui.feedbackSubmittedRating = 0;
+            App.toast(`Thank you for your ${ui.feedbackRating}★ feedback!`, 'sage');
+            rerender();
+          }
         } catch (err) {
           App.toast(err?.message || 'Could not submit feedback', 'accent');
         }
@@ -883,6 +938,10 @@
     const placeBtn = container.querySelector('[data-act="place-order"]');
     if (placeBtn) {
       placeBtn.addEventListener('click', () => {
+        if (Store.getState().settings.isOpen === false) {
+          App.toast('New orders are currently paused by the restaurant.', 'accent');
+          return;
+        }
         const cart = Store.getCart(table.code);
         if (!cart.length) return;
         const guestName = container.querySelector('#order-guest')?.value || '';
