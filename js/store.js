@@ -51,6 +51,9 @@
         promoMinOrder: 0,
         freeParcelOver: 0,
         specialBanner: '',
+        isOpen: true,
+        closedMessage: 'We are currently paused or closed for new QR orders. Please check our opening hours or speak with our staff.',
+        googleReviewUrl: '',
         baseUrl: defaultBaseUrl(),
         soundEnabled: true,
         accent: '#c84b31',
@@ -615,14 +618,16 @@
       commit('order-status', status === 'ready' ? 'alert' : null);
     },
 
-    settleTableBill(tableId, tipAmount = 0) {
+    settleTableBill(tableId, tipAmount = 0, paymentMethod = 'cash') {
       const ordersCopy = state.orders.slice();
       const alertsCopy = state.alerts.slice();
+      const pm = ['cash', 'upi', 'card', 'other'].includes(paymentMethod) ? paymentMethod : 'cash';
       state.orders.forEach((o) => {
-        if (o.tableId === tableId && !o.paid) {
+        if (o.tableId === tableId && !o.paid && !o.cancelled) {
           o.paid = true;
           o.status = 'served';
           o.tipAmount = tipAmount;
+          o.paymentMethod = pm;
           o.paidAt = Date.now();
         }
       });
@@ -630,7 +635,7 @@
         if (a.tableId === tableId && !a.resolved) a.resolved = true;
       });
       if (isCloudLive() && cloud.isStaff()) {
-        runCloud(cloud.settleTableBill(tableId, ordersCopy, alertsCopy, tipAmount));
+        runCloud(cloud.settleTableBill(tableId, ordersCopy, alertsCopy, tipAmount, pm));
       }
       commit('bill-settled');
     },
