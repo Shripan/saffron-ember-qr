@@ -1775,3 +1775,601 @@ a { color: inherit; text-decoration: none; }
   .tracker-card { padding: 14px; }
   .live-pill { font-size: 0.72rem; padding: 5px 9px; }
 }
+
+
+/* ==========================================================================
+   Clean & Fresh UI Polish Layer
+   Preserves exact color palette; refines depth, airiness, hairlines & type.
+   Flat GPU-composited motion only (no 3D tilt, no banner flicker).
+   ========================================================================== */
+
+:root {
+  --hairline: rgba(31, 24, 20, 0.08);
+  --hairline-strong: rgba(31, 24, 20, 0.14);
+  --elev-1: 0 1px 2px rgba(31, 24, 20, 0.04), 0 4px 14px -4px rgba(31, 24, 20, 0.06);
+  --elev-2: 0 2px 6px rgba(31, 24, 20, 0.04), 0 14px 32px -12px rgba(31, 24, 20, 0.12);
+  --elev-3: 0 8px 20px rgba(31, 24, 20, 0.08), 0 26px 58px -18px rgba(31, 24, 20, 0.22);
+  --radius-md: 18px;
+  --radius-lg: 24px;
+}
+
+/* Crisp numerals for prices, timers, counts, KPIs */
+.dish-price,
+.stat-value,
+.cart-count-pill,
+.nav-badge,
+.qty-stepper span,
+.data-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle selection & refined scrollbars */
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* Frosted, airy Topbar */
+.topbar {
+  background: rgba(250, 246, 240, 0.84);
+  backdrop-filter: saturate(1.35) blur(16px);
+  -webkit-backdrop-filter: saturate(1.35) blur(16px);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.topbar-inner {
+  padding: 11px 22px;
+}
+
+.brand-mark {
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), var(--elev-1);
+}
+
+.brand-name {
+  letter-spacing: -0.025em;
+}
+
+.brand-sub {
+  font-size: 0.69rem;
+  letter-spacing: 0.06em;
+}
+
+.nav-tabs {
+  background: rgba(242, 235, 225, 0.78);
+  border: 1px solid var(--hairline);
+  padding: 3px;
+}
+
+.nav-tab {
+  padding: 7px 14px;
+  font-size: 0.85rem;
+}
+
+.nav-tab.active {
+  box-shadow: var(--elev-1);
+}
+
+.header-settings-btn {
+  border: 1px solid var(--hairline-strong);
+  background: rgba(255, 255, 255, 0.9);
+  padding: 7px 13px;
+  box-shadow: 0 1px 2px rgba(31, 24, 20, 0.04);
+}
+
+.header-settings-btn:hover {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  box-shadow: var(--elev-1);
+}
+
+.header-cart-btn {
+  padding: 8px 15px;
+  box-shadow: var(--elev-1);
+}
+
+.header-table-badge {
+  border: 1px solid rgba(200, 75, 49, 0.22);
+  padding: 6px 11px;
+}
+
+.live-pill {
+  border: 1px solid rgba(45, 106, 79, 0.14);
+}
+
+/* Main breathing room */
+.main {
+  padding: 28px 22px 116px;
+}
+
+.main.customer-mode {
+  max-width: 1000px;
+}
+
+/* Refined Hero Banner (stable, zero flicker, no entrance animation) */
+.customer-banner {
+  padding: 28px 30px;
+  margin-bottom: 18px;
+  border-radius: 26px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 24px 48px -22px rgba(31, 24, 20, 0.38);
+}
+
+.customer-banner::after {
+  width: 300px;
+  height: 300px;
+  right: -70px;
+  top: -85px;
+  background: radial-gradient(circle, rgba(200, 75, 49, 0.34), transparent 68%);
+}
+
+.customer-banner h1 {
+  letter-spacing: -0.028em;
+  margin-bottom: 7px;
+}
+
+.customer-banner p {
+  color: rgba(250, 246, 240, 0.82);
+  line-height: 1.55;
+}
+
+.table-pill-hero {
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  margin-bottom: 14px;
+}
+
+.banner-actions {
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.chip-action {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 7px 14px;
+  font-size: 0.81rem;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.chip-action:hover {
+  background: rgba(255, 255, 255, 0.19);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* Slimmer, fresher Table & QR Status Bars */
+.table-picker-bar {
+  border: 1px solid var(--hairline-strong);
+  border-radius: 16px;
+  padding: 11px 16px;
+  margin-bottom: 18px;
+  box-shadow: var(--elev-1);
+}
+
+.scanned-table-bar {
+  border: 1px solid rgba(45, 106, 79, 0.28);
+  border-radius: 16px;
+  padding: 10px 16px;
+  margin-bottom: 18px;
+  box-shadow: 0 4px 16px -8px rgba(45, 106, 79, 0.18);
+}
+
+.demo-strip {
+  border: 1px solid var(--hairline);
+  background: rgba(253, 250, 246, 0.9);
+  padding: 7px 14px;
+  margin-bottom: 16px;
+}
+
+/* Active Order Tracker */
+.tracker-card {
+  border: 1px solid rgba(45, 106, 79, 0.35);
+  border-left: 4px solid var(--sage);
+  border-radius: 18px;
+  padding: 18px 20px;
+  box-shadow: var(--elev-1);
+}
+
+/* Section Headers */
+.featured-section {
+  margin: 4px 0 26px;
+}
+
+.section-eyebrow {
+  font-size: 0.71rem;
+  letter-spacing: 0.1em;
+  margin-bottom: 3px;
+}
+
+.section-heading {
+  font-size: 1.44rem;
+  letter-spacing: -0.025em;
+  margin-bottom: 14px;
+}
+
+.page-head {
+  margin-bottom: 24px;
+}
+
+.page-title {
+  letter-spacing: -0.026em;
+}
+
+/* Signature Strip — airy & crisp */
+.featured-strip {
+  gap: 16px;
+  padding: 4px 2px 14px;
+}
+
+.featured-card {
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  box-shadow: var(--elev-1);
+}
+
+.featured-card:hover {
+  transform: translate3d(0, -3px, 0);
+  border-color: var(--hairline-strong);
+  box-shadow: var(--elev-2);
+}
+
+.featured-art {
+  height: 136px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.featured-body {
+  padding: 13px 14px 14px;
+  gap: 10px;
+}
+
+.featured-title {
+  font-size: 1.02rem;
+  letter-spacing: -0.015em;
+}
+
+/* Frosted Sticky Menu Toolbar */
+.menu-toolbar {
+  top: 60px;
+  background: rgba(250, 246, 240, 0.88);
+  backdrop-filter: saturate(1.3) blur(14px);
+  -webkit-backdrop-filter: saturate(1.3) blur(14px);
+  padding: 12px 0 13px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.search-box input {
+  background: var(--surface);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 1px 2px rgba(31, 24, 20, 0.03);
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+.search-box input:focus {
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--elev-1);
+}
+
+.filter-pill {
+  border: 1px solid var(--hairline-strong);
+  background: rgba(255, 255, 255, 0.92);
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  box-shadow: 0 1px 2px rgba(31, 24, 20, 0.03);
+}
+
+.filter-pill:hover {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.filter-pill.active {
+  box-shadow: 0 4px 12px -4px rgba(31, 24, 20, 0.28);
+}
+
+/* Menu Grid & Dish Cards — clean editorial framing */
+.menu-grid {
+  gap: 16px;
+}
+
+.dish-card {
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 15px;
+  padding: 14px;
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  box-shadow: var(--elev-1);
+}
+
+.dish-card:hover {
+  transform: translate3d(0, -3px, 0);
+  border-color: var(--hairline-strong);
+  box-shadow: var(--elev-2);
+}
+
+.dish-media {
+  width: 120px;
+  height: 120px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+
+.dish-title {
+  font-size: 1.07rem;
+  letter-spacing: -0.015em;
+  margin-bottom: 4px;
+}
+
+.dish-desc {
+  line-height: 1.45;
+}
+
+.dish-meta {
+  margin-top: 11px;
+}
+
+.dish-price {
+  font-size: 1.02rem;
+  letter-spacing: -0.01em;
+}
+
+.qty-stepper {
+  box-shadow: var(--elev-1);
+}
+
+/* Soft Cards, Stats, KDS, QR Studio, Settings Hub */
+.card,
+.stat-card,
+.table-card,
+.settings-hub-card {
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  box-shadow: var(--elev-1);
+}
+
+.stat-card {
+  padding: 18px 20px;
+}
+
+.stat-value {
+  letter-spacing: -0.025em;
+}
+
+.table-card {
+  padding: 18px;
+  gap: 13px;
+}
+
+.table-card:hover,
+.settings-hub-card:hover {
+  transform: translate3d(0, -2px, 0);
+  box-shadow: var(--elev-2);
+}
+
+.settings-hub-card {
+  border-width: 1px;
+  padding: 16px 18px;
+}
+
+.settings-hub-card.active {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 1px var(--ink), var(--elev-1);
+}
+
+.settings-hub-icon {
+  border-radius: 13px;
+  border: 1px solid var(--hairline);
+}
+
+.qr-base-bar {
+  border: 1px solid var(--hairline-strong);
+  background: var(--surface);
+  border-radius: 16px;
+  box-shadow: var(--elev-1);
+}
+
+.qr-thumb-box {
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+}
+
+.kds-col {
+  background: rgba(242, 235, 225, 0.68);
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  padding: 13px;
+}
+
+.kds-col-head {
+  border-bottom: 1px solid var(--hairline-strong);
+  padding: 4px 4px 11px;
+}
+
+.order-ticket {
+  border: 1px solid var(--hairline);
+  border-radius: 15px;
+  padding: 14px;
+  box-shadow: var(--elev-1);
+}
+
+/* Crisp Data Tables */
+.data-table-wrap {
+  border: 1px solid var(--hairline);
+  border-radius: 18px;
+  box-shadow: var(--elev-1);
+}
+
+.data-table th {
+  border-bottom: 1px solid var(--hairline-strong);
+  padding: 12px 15px;
+  font-size: 0.71rem;
+  letter-spacing: 0.06em;
+}
+
+.data-table td {
+  border-bottom: 1px solid var(--hairline);
+  padding: 13px 15px;
+}
+
+.data-table tbody tr {
+  transition: background-color 0.14s ease;
+}
+
+.data-table tbody tr:hover {
+  background: rgba(250, 246, 240, 0.75);
+}
+
+/* Cleaner Form Controls */
+.input, .select, .textarea {
+  border: 1px solid var(--hairline-strong);
+  border-radius: 12px;
+  padding: 10px 13px;
+  background: var(--surface);
+}
+
+.input:hover:not(:focus),
+.select:hover:not(:focus),
+.textarea:hover:not(:focus) {
+  border-color: var(--line-strong);
+}
+
+.field label {
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+}
+
+/* Cleaner Buttons */
+.btn-primary {
+  box-shadow: 0 2px 8px -2px rgba(200, 75, 49, 0.38);
+}
+
+.btn-primary:hover:not(:disabled) {
+  box-shadow: 0 6px 16px -4px rgba(200, 75, 49, 0.46);
+}
+
+.btn-dark {
+  box-shadow: 0 2px 8px -2px rgba(31, 24, 20, 0.25);
+}
+
+.btn-outline {
+  border-color: var(--hairline-strong);
+  box-shadow: 0 1px 2px rgba(31, 24, 20, 0.03);
+}
+
+.btn-outline:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+/* Crisp Badges */
+.badge {
+  padding: 3px 9px;
+  font-size: 0.71rem;
+  font-weight: 700;
+}
+
+/* Floating Cart Bar */
+.cart-bar {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 10px 12px 10px 18px;
+  box-shadow: var(--elev-3);
+}
+
+/* Refined Modals, Drawers & Flat Entrance Animations (no 3D tilt) */
+.overlay {
+  background: rgba(24, 18, 14, 0.46);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.modal {
+  border: 1px solid var(--hairline);
+  border-radius: 24px;
+  box-shadow: var(--elev-3);
+}
+
+.modal-head, .drawer-head {
+  border-bottom: 1px solid var(--hairline);
+  padding: 18px 24px;
+}
+
+.modal-body, .drawer-body {
+  padding: 22px 24px;
+}
+
+.modal-foot, .drawer-foot {
+  border-top: 1px solid var(--hairline);
+  padding: 16px 24px;
+}
+
+.drawer {
+  border-left: 1px solid var(--hairline);
+  box-shadow: var(--elev-3);
+}
+
+@keyframes popIn {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.975); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.reveal-3d.will-enter {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+}
+
+@keyframes reveal3dCard {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Login Shell */
+.login-shell {
+  border: 1px solid var(--hairline);
+  border-radius: 26px;
+  box-shadow: var(--elev-3);
+}
+
+.login-role-tabs {
+  border: 1px solid var(--hairline);
+}
+
+.login-role-tab.active {
+  box-shadow: var(--elev-1);
+}
+
+.login-role-item {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+/* Empty State & Footer */
+.empty-state {
+  border: 1px dashed var(--hairline-strong);
+  border-radius: 18px;
+}
+
+.site-footer {
+  margin-top: 48px;
+  padding: 24px 0 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+/* Responsive polish */
+@media (max-width: 780px) {
+  .topbar-inner { padding: 10px 14px; }
+  .main { padding: 18px 14px 112px; }
+  .customer-banner { padding: 22px 19px; border-radius: 22px; }
+  .menu-toolbar { top: 59px; padding: 10px 0 11px; margin-bottom: 14px; }
+  .dish-card { grid-template-columns: 98px minmax(0, 1fr); gap: 12px; padding: 11px; border-radius: 16px; }
+  .dish-media { width: 98px; height: 98px; border-radius: 12px; }
+  .featured-art { height: 122px; }
+  .featured-card { border-radius: 16px; }
+  .modal { border-radius: 20px; }
+  .modal-head, .drawer-head { padding: 16px 18px; }
+  .modal-body, .drawer-body { padding: 18px; }
+  .modal-foot, .drawer-foot { padding: 14px 18px; }
+}
