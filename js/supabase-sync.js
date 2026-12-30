@@ -127,6 +127,7 @@
     description: r.description || '',
     image: r.image || '',
     addons: Array.isArray(r.addons) ? r.addons : [],
+    comboUpsell: Boolean(r.combo_upsell),
     halfAvailable: Boolean(r.half_available),
     halfPrice: r.half_price != null ? Number(r.half_price) : null,
     createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
@@ -140,6 +141,7 @@
     veg: Boolean(item.veg),
     spicy: Boolean(item.spicy),
     chef_pick: Boolean(item.chefPick),
+    combo_upsell: Boolean(item.comboUpsell),
     prep_time: item.prepTime || '15 min',
     available: item.available !== false,
     emoji: item.emoji || '🍽️',
