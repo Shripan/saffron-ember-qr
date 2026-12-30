@@ -288,7 +288,10 @@
         </form>
       </section>
 
-      <h2 style="font-family:var(--font-display);margin:0 0 12px;font-size:1.26rem;">Menu Catalog</h2>
+      <div class="flex items-center justify-between gap-2 wrap" style="margin:0 0 12px;">
+        <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Menu Catalog <span class="badge badge-neutral" style="vertical-align:middle;margin-left:6px;font-size:0.72rem;">${state.menu.length} ${state.menu.length === 1 ? 'dish' : 'dishes'}</span></h2>
+        <button type="button" class="btn btn-primary btn-sm" data-a-act="open-add">+ Add Dish</button>
+      </div>
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -302,7 +305,11 @@
               <th style="text-align:right;">Actions</th>
             </tr>
           </thead>
-          <tbody>${rows}</tbody>
+          <tbody>${rows || `<tr><td colspan="7" style="text-align:center;padding:28px 16px;">
+            <div class="fw-700" style="margin-bottom:4px;">No dishes on the menu yet</div>
+            <div class="small muted" style="margin-bottom:12px;">Add your first dish with photo, category, full &amp; half prices to publish it live to every table QR.</div>
+            <button type="button" class="btn btn-primary btn-sm" data-a-act="open-add">+ Add Your First Dish</button>
+          </td></tr>`}</tbody>
         </table>
       </div>
 
@@ -677,8 +684,8 @@
                 <input class="input" name="emoji" value="${Store.esc(item?.emoji || '🍽️')}" />
               </div>
               <div class="field" style="grid-column:1/-1;">
-                <label>Description</label>
-                <textarea class="textarea" name="description" required>${Store.esc(item?.description || '')}</textarea>
+                <label>Description <span class="xs muted" style="text-transform:none;font-weight:500;">(optional)</span></label>
+                <textarea class="textarea" name="description" placeholder="Short description of ingredients or flavor…">${Store.esc(item?.description || '')}</textarea>
               </div>
               <div class="flex gap-4 wrap" style="grid-column:1/-1;">
                 <label class="flex items-center gap-2 small fw-600" style="text-transform:none;">
@@ -1148,5 +1155,17 @@
     }
   }
 
-  global.AdminView = { render: renderAdmin };
+  global.AdminView = {
+    render: renderAdmin,
+    openAddDish() {
+      ui.addOpen = true;
+      ui.editingId = null;
+      resetPhotoDraft();
+      if (window.location.hash !== '#/admin') {
+        window.location.hash = '#/admin';
+      } else if (global.App && global.App.render) {
+        global.App.render();
+      }
+    }
+  };
 })(window);
