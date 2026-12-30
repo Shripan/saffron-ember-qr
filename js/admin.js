@@ -14,9 +14,39 @@
     draftLogoDataUrl: null,
     draftLogoBlob: null,
     draftLogoRemoved: false,
+    draftAddons: [],
     quickPhotoDataUrl: null,
     quickPhotoBlob: null
   };
+
+  const ADDON_PRESETS = [
+    { name: 'Extra Cheese', price: 40 },
+    { name: 'Mint Chutney', price: 20 },
+    { name: 'Extra Butter', price: 15 },
+    { name: 'Butter Naan', price: 45 },
+    { name: 'No Onion-Garlic', price: 0 }
+  ];
+
+  function parseQuickAddons(raw) {
+    return String(raw || '')
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .map((part) => {
+        const idx = part.lastIndexOf(':');
+        if (idx === -1) return { name: part, price: 0 };
+        const name = part.slice(0, idx).trim();
+        const price = Math.max(0, Number(part.slice(idx + 1).replace(/[^\d.]/g, '')) || 0);
+        return name ? { name, price } : null;
+      })
+      .filter(Boolean);
+  }
+
+  function resetAddonDraft(addons) {
+    ui.draftAddons = Array.isArray(addons)
+      ? addons.map((a) => ({ name: String(a.name || ''), price: Number(a.price || 0) }))
+      : [];
+  }
 
   function resetQuickPhoto() {
     ui.quickPhotoDataUrl = null;
@@ -91,6 +121,10 @@
               <div class="fw-700">${Store.esc(item.name)}</div>
               <div class="flex items-center gap-2 wrap" style="margin-top:2px;">
                 <span class="xs muted">${item.veg ? 'Veg' : 'Non-Veg'}${item.spicy ? ' · Spicy' : ''}${item.chefPick ? " · Chef's Pick" : ''}</span>
+                ${item.comboUpsell ? `<span class="badge badge-amber" style="padding:1px 6px;font-size:0.65rem;">✨ Pair-It Upsell</span>` : ''}
+                <button type="button" class="btn btn-ghost btn-sm" data-a-act="edit" data-id="${Store.esc(item.id)}" style="padding:1px 7px;font-size:0.71rem;border:1px solid var(--line);color:var(--ink-2);">
+                  ${Array.isArray(item.addons) && item.addons.length ? `🧩 ${item.addons.length} add-on${item.addons.length > 1 ? 's' : ''}` : '+ Add-ons'}
+                </button>
                 <label class="btn btn-ghost btn-sm" style="padding:1px 7px;font-size:0.71rem;color:var(--accent);border:1px solid var(--line);cursor:pointer;margin:0;">
                   📷 ${item.image ? 'Change Photo' : 'Add Photo'}
                   <input type="file" accept="image/*" data-a-photo="${Store.esc(item.id)}" style="display:none;" />
@@ -355,6 +389,10 @@
             <label>Description (Optional)</label>
             <input class="input" name="description" placeholder="Short description of ingredients or flavor…" />
           </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Add-Ons / Extras (Optional) <span class="xs muted" style="text-transform:none;font-weight:500;">— format: Name:Price, separated by commas</span></label>
+            <input class="input" name="quickAddons" placeholder="e.g., Extra Cheese:40, Mint Chutney:20, Extra Butter:15" />
+          </div>
           <div class="flex items-center justify-between gap-3 wrap" style="grid-column:1/-1;">
             <div class="flex gap-3 wrap">
               <label class="flex items-center gap-1 small fw-600" style="text-transform:none;">
@@ -365,6 +403,9 @@
               </label>
               <label class="flex items-center gap-1 small fw-600" style="text-transform:none;">
                 <input type="checkbox" name="chefPick" /> Chef's Pick
+              </label>
+              <label class="flex items-center gap-1 small fw-600" style="text-transform:none;color:var(--amber);">
+                <input type="checkbox" name="comboUpsell" /> ✨ Pair-It Upsell
               </label>
             </div>
             <button type="submit" class="btn btn-primary" id="quick-add-btn">+ Add Dish to Menu</button>
@@ -767,6 +808,29 @@
                 <label>Description <span class="xs muted" style="text-transform:none;font-weight:500;">(optional)</span></label>
                 <textarea class="textarea" name="description" placeholder="Short description of ingredients or flavor…">${Store.esc(item?.description || '')}</textarea>
               </div>
+              <div class="field" style="grid-column:1/-1;">
+                <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                  <span>Add-Ons &amp; Customizations (${ui.draftAddons.length})</span>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-addon-add" style="text-transform:none;padding:3px 10px;font-size:0.75rem;">+ Add Extra</button>
+                </label>
+                <div class="addon-editor" id="addon-editor-list">
+                  ${ui.draftAddons.length
+                    ? ui.draftAddons.map((ad, i) => `
+                        <div class="addon-row" data-addon-idx="${i}">
+                          <input class="input" type="text" data-addon-name="${i}" value="${Store.esc(ad.name)}" placeholder="e.g., Extra Cheese" />
+                          <input class="input mono" type="number" step="1" min="0" data-addon-price="${i}" value="${ad.price}" placeholder="Price" />
+                          <button type="button" class="btn btn-ghost btn-icon" data-addon-del="${i}" aria-label="Remove add-on" style="color:var(--danger);width:34px;height:34px;">✕</button>
+                        </div>
+                      `).join('')
+                    : `<div class="xs muted" style="padding:4px 0;">No extras yet — tap <strong>+ Add Extra</strong> or pick a quick preset below.</div>`
+                  }
+                </div>
+                <div class="flex gap-1 wrap" style="margin-top:6px;">
+                  ${ADDON_PRESETS.map((p, i) => `
+                    <button type="button" class="filter-pill addon-preset-btn" data-addon-preset="${i}">+ ${Store.esc(p.name)}${p.price > 0 ? ` (${Store.formatMoney(p.price)})` : ''}</button>
+                  `).join('')}
+                </div>
+              </div>
               <div class="flex gap-4 wrap" style="grid-column:1/-1;">
                 <label class="flex items-center gap-2 small fw-600" style="text-transform:none;">
                   <input type="checkbox" name="veg" ${(item ? item.veg : true) ? 'checked' : ''} /> Vegetarian
@@ -776,6 +840,9 @@
                 </label>
                 <label class="flex items-center gap-2 small fw-600" style="text-transform:none;">
                   <input type="checkbox" name="chefPick" ${item?.chefPick ? 'checked' : ''} /> Chef's Pick
+                </label>
+                <label class="flex items-center gap-2 small fw-600" style="text-transform:none;color:var(--amber);">
+                  <input type="checkbox" name="comboUpsell" ${item?.comboUpsell ? 'checked' : ''} /> ✨ Pair-It Upsell (show in Cart)
                 </label>
               </div>
             </div>
@@ -862,9 +929,12 @@
     container.querySelectorAll('[data-a-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = btn.dataset.aAct;
-        if (act === 'open-add') { ui.addOpen = true; ui.editingId = null; resetPhotoDraft(); rerender(); }
-        else if (act === 'edit') { ui.editingId = btn.dataset.id; ui.addOpen = false; resetPhotoDraft(); rerender(); }
-        else if (act === 'close') { ui.addOpen = false; ui.editingId = null; resetPhotoDraft(); rerender(); }
+        if (act === 'open-add') { ui.addOpen = true; ui.editingId = null; resetPhotoDraft(); resetAddonDraft([]); rerender(); }
+        else if (act === 'edit') {
+          const found = Store.getState().menu.find((m) => m.id === btn.dataset.id);
+          ui.editingId = btn.dataset.id; ui.addOpen = false; resetPhotoDraft(); resetAddonDraft(found?.addons || []); rerender();
+        }
+        else if (act === 'close') { ui.addOpen = false; ui.editingId = null; resetPhotoDraft(); resetAddonDraft([]); rerender(); }
         else if (act === 'del') {
           Store.deleteMenuItem(btn.dataset.id);
           App.toast('Dish removed from menu');
@@ -1238,9 +1308,11 @@
             emoji: '🍽️',
             description: String(fd.get('description') || '').trim(),
             image: finalImage,
+            addons: parseQuickAddons(fd.get('quickAddons')),
             veg: fd.get('veg') === 'on',
             spicy: fd.get('spicy') === 'on',
-            chefPick: fd.get('chefPick') === 'on'
+            chefPick: fd.get('chefPick') === 'on',
+            comboUpsell: fd.get('comboUpsell') === 'on'
           });
 
           resetQuickPhoto();
@@ -1255,6 +1327,82 @@
 
     const dishForm = container.querySelector('#dish-form');
     if (dishForm) {
+      // Dynamic Add-On Editor bindings
+      const syncAddonInputs = () => {
+        dishForm.querySelectorAll('[data-addon-name]').forEach((inp) => {
+          const i = Number(inp.dataset.addonName);
+          if (ui.draftAddons[i]) ui.draftAddons[i].name = inp.value;
+        });
+        dishForm.querySelectorAll('[data-addon-price]').forEach((inp) => {
+          const i = Number(inp.dataset.addonPrice);
+          if (ui.draftAddons[i]) ui.draftAddons[i].price = Math.max(0, Number(inp.value || 0));
+        });
+      };
+
+      const redrawAddons = () => {
+        const listEl = dishForm.querySelector('#addon-editor-list');
+        if (!listEl) return;
+        listEl.innerHTML = ui.draftAddons.length
+          ? ui.draftAddons.map((ad, i) => `
+              <div class="addon-row" data-addon-idx="${i}">
+                <input class="input" type="text" data-addon-name="${i}" value="${Store.esc(ad.name)}" placeholder="e.g., Extra Cheese" />
+                <input class="input mono" type="number" step="1" min="0" data-addon-price="${i}" value="${ad.price}" placeholder="Price" />
+                <button type="button" class="btn btn-ghost btn-icon" data-addon-del="${i}" aria-label="Remove add-on" style="color:var(--danger);width:34px;height:34px;">✕</button>
+              </div>
+            `).join('')
+          : `<div class="xs muted" style="padding:4px 0;">No extras yet — tap <strong>+ Add Extra</strong> or pick a quick preset below.</div>`;
+        bindAddonRows();
+      };
+
+      const bindAddonRows = () => {
+        dishForm.querySelectorAll('[data-addon-name]').forEach((inp) => {
+          inp.addEventListener('input', () => {
+            const i = Number(inp.dataset.addonName);
+            if (ui.draftAddons[i]) ui.draftAddons[i].name = inp.value;
+          });
+        });
+        dishForm.querySelectorAll('[data-addon-price]').forEach((inp) => {
+          inp.addEventListener('input', () => {
+            const i = Number(inp.dataset.addonPrice);
+            if (ui.draftAddons[i]) ui.draftAddons[i].price = Math.max(0, Number(inp.value || 0));
+          });
+        });
+        dishForm.querySelectorAll('[data-addon-del]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            syncAddonInputs();
+            ui.draftAddons.splice(Number(btn.dataset.addonDel), 1);
+            redrawAddons();
+          });
+        });
+      };
+
+      bindAddonRows();
+
+      const addAddonBtn = dishForm.querySelector('#btn-addon-add');
+      if (addAddonBtn) {
+        addAddonBtn.addEventListener('click', () => {
+          syncAddonInputs();
+          ui.draftAddons.push({ name: '', price: 0 });
+          redrawAddons();
+          const last = dishForm.querySelector(`[data-addon-name="${ui.draftAddons.length - 1}"]`);
+          if (last) last.focus();
+        });
+      }
+
+      dishForm.querySelectorAll('[data-addon-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          syncAddonInputs();
+          const preset = ADDON_PRESETS[Number(btn.dataset.addonPreset)];
+          if (!preset) return;
+          if (!ui.draftAddons.some((a) => a.name.trim().toLowerCase() === preset.name.toLowerCase())) {
+            ui.draftAddons.push({ name: preset.name, price: preset.price });
+            redrawAddons();
+          } else {
+            App.toast(`"${preset.name}" is already added.`);
+          }
+        });
+      });
+
       const halfChk = dishForm.querySelector('#dish-half-toggle');
       const halfInp = dishForm.querySelector('#dish-half-price');
       if (halfChk && halfInp) {
@@ -1295,6 +1443,11 @@
             ? (rawHalf !== '' ? Math.max(0, Number(rawHalf)) : Math.round(fullPrice * 0.6))
             : (rawHalf !== '' ? Math.max(0, Number(rawHalf)) : null);
 
+          syncAddonInputs();
+          const cleanAddons = ui.draftAddons
+            .map((a) => ({ name: String(a.name || '').trim(), price: Math.max(0, Number(a.price || 0)) }))
+            .filter((a) => a.name);
+
           const payload = {
             name: String(fd.get('name') || '').trim(),
             category: String(fd.get('category') || 'Mains').trim(),
@@ -1305,9 +1458,11 @@
             emoji: String(fd.get('emoji') || '🍽️').trim(),
             description: String(fd.get('description') || '').trim(),
             image: finalImage,
+            addons: cleanAddons,
             veg: fd.get('veg') === 'on',
             spicy: fd.get('spicy') === 'on',
-            chefPick: fd.get('chefPick') === 'on'
+            chefPick: fd.get('chefPick') === 'on',
+            comboUpsell: fd.get('comboUpsell') === 'on'
           };
 
           if (ui.editingId) {
@@ -1321,6 +1476,7 @@
           ui.addOpen = false;
           ui.editingId = null;
           resetPhotoDraft();
+          resetAddonDraft([]);
           rerender();
         } catch (err) {
           App.toast(err?.message || 'Failed to save dish photo', 'accent');
