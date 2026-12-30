@@ -173,6 +173,7 @@
         }).join('')
       : '';
 
+    const isAdminViewer = Boolean(cloudStatus.staff && cloudStatus.staff.role === 'admin');
     const menuCards = filtered.length
       ? filtered.map((item) => {
           const qty = cartQtyForDish(cart, item.id);
@@ -213,7 +214,14 @@
               </div>
             </article>`;
         }).join('')
-      : `<div class="empty-state" style="grid-column:1/-1;"><p>No dishes match your filter. Try clearing your search.</p></div>`;
+      : state.menu.length === 0
+        ? `<div class="empty-state" style="grid-column:1/-1;">
+            <div style="font-size:2rem;margin-bottom:6px;">🍽️</div>
+            <h3 style="font-family:var(--font-display);margin:0 0 6px;">${isAdminViewer ? 'Your menu has no dishes yet' : 'Menu is being updated'}</h3>
+            <p class="small muted" style="margin:0${isAdminViewer ? ' 0 14px' : ''};">${isAdminViewer ? 'Add your first dish with photo, category, full & half prices to publish it live to every table QR.' : 'Please check back in a moment or ask our staff for today\'s menu.'}</p>
+            ${isAdminViewer ? `<button type="button" class="btn btn-primary" data-act="admin-add-dish">+ Add Dish to Menu</button>` : ''}
+          </div>`
+        : `<div class="empty-state" style="grid-column:1/-1;"><p>No dishes match your filter. Try clearing your search.</p></div>`;
 
     const floatingBar = cartCount > 0
       ? `<div class="cart-bar-wrap">
@@ -376,6 +384,7 @@
             ${[['all', t('all')], ['veg', t('veg')], ['spicy', t('spicy')], ['chef', t('chefs')]].map(([k, lbl]) =>
               `<button class="filter-pill ${ui.diet === k ? 'active' : ''}" data-diet="${k}">${Store.esc(lbl)}</button>`
             ).join('')}
+            ${isAdminViewer ? `<button type="button" class="btn btn-primary btn-sm" data-act="admin-add-dish" style="flex-shrink:0;">+ Add Dish</button>` : ''}
           </div>
         </div>
         <div class="pill-row">
@@ -788,6 +797,16 @@
     );
     container.querySelectorAll('[data-tip]').forEach((btn) =>
       btn.addEventListener('click', () => { ui.selectedTipPct = Number(btn.dataset.tip); rerender(); })
+    );
+
+    container.querySelectorAll('[data-act="admin-add-dish"]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        if (global.AdminView && global.AdminView.openAddDish) {
+          global.AdminView.openAddDish();
+        } else {
+          window.location.hash = '#/admin';
+        }
+      })
     );
 
     container.querySelectorAll('[data-act="customize"]').forEach((btn) =>
