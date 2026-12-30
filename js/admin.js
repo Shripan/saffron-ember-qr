@@ -13,8 +13,15 @@
     draftPhotoRemoved: false,
     draftLogoDataUrl: null,
     draftLogoBlob: null,
-    draftLogoRemoved: false
+    draftLogoRemoved: false,
+    quickPhotoDataUrl: null,
+    quickPhotoBlob: null
   };
+
+  function resetQuickPhoto() {
+    ui.quickPhotoDataUrl = null;
+    ui.quickPhotoBlob = null;
+  }
 
   function resetPhotoDraft() {
     ui.draftPhotoDataUrl = null;
@@ -290,8 +297,81 @@
 
       <div class="flex items-center justify-between gap-2 wrap" style="margin:0 0 12px;">
         <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Menu Catalog <span class="badge badge-neutral" style="vertical-align:middle;margin-left:6px;font-size:0.72rem;">${state.menu.length} ${state.menu.length === 1 ? 'dish' : 'dishes'}</span></h2>
-        <button type="button" class="btn btn-primary btn-sm" data-a-act="open-add">+ Add Dish</button>
+        <button type="button" class="btn btn-outline btn-sm" data-a-act="open-add">+ Full Dish Form</button>
       </div>
+
+      <section class="card" style="padding:16px 18px;margin-bottom:14px;background:var(--surface-warm);border-style:dashed;border-color:var(--line-strong);">
+        <div class="flex items-center justify-between gap-2 wrap" style="margin-bottom:10px;">
+          <strong class="small" style="text-transform:uppercase;letter-spacing:0.05em;color:var(--ink-2);">➕ Quick Add Dish to Menu Catalog</strong>
+          <span class="xs muted">Saves instantly to every table QR menu</span>
+        </div>
+        <form id="quick-add-dish-form" class="form-grid" style="gap:10px;">
+          <div class="field">
+            <label>Dish Name *</label>
+            <input class="input" name="name" required placeholder="e.g., Paneer Tikka" />
+          </div>
+          <div class="field">
+            <label>Category *</label>
+            <input class="input" name="category" value="Starters" list="quick-cat-list" required placeholder="Starters, Mains, Grill…" />
+            <datalist id="quick-cat-list">
+              <option value="Starters"></option>
+              <option value="Grill & Tandoor"></option>
+              <option value="Pizza"></option>
+              <option value="Mains"></option>
+              <option value="Breads & Rice"></option>
+              <option value="Drinks"></option>
+              <option value="Desserts"></option>
+            </datalist>
+          </div>
+          <div class="field">
+            <label>Full Price (${Store.esc(state.settings.currency)}) *</label>
+            <input class="input" type="number" step="0.01" min="0" name="price" required placeholder="e.g., 280" />
+          </div>
+          <div class="field">
+            <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span>Half Price (${Store.esc(state.settings.currency)})</span>
+              <span style="display:inline-flex;align-items:center;gap:4px;text-transform:none;font-weight:600;">
+                <input type="checkbox" id="quick-half-toggle" name="halfAvailable" /> Enable
+              </span>
+            </label>
+            <input class="input" id="quick-half-price" type="number" step="0.01" min="0" name="halfPrice" placeholder="Optional" disabled />
+          </div>
+          <div class="field">
+            <label>Prep Time</label>
+            <input class="input" name="prepTime" value="15 min" placeholder="15 min" />
+          </div>
+          <div class="field">
+            <label>Dish Photo (Optional)</label>
+            <div class="flex items-center gap-2">
+              <div class="mini-thumb" id="quick-photo-preview" style="border:1px solid var(--line);">${ui.quickPhotoDataUrl ? `<img src="${ui.quickPhotoDataUrl}" alt="Preview" style="width:100%;height:100%;object-fit:cover;" />` : '📷'}</div>
+              <label class="btn btn-outline btn-sm" style="cursor:pointer;text-transform:none;margin:0;">
+                Upload Photo
+                <input id="quick-photo-file" type="file" accept="image/*" style="display:none;" />
+              </label>
+              ${ui.quickPhotoDataUrl ? `<button type="button" class="btn btn-ghost btn-sm" id="quick-photo-clear" style="color:var(--danger);padding:4px 6px;">✕</button>` : ''}
+            </div>
+          </div>
+          <div class="field" style="grid-column:1/-1;">
+            <label>Description (Optional)</label>
+            <input class="input" name="description" placeholder="Short description of ingredients or flavor…" />
+          </div>
+          <div class="flex items-center justify-between gap-3 wrap" style="grid-column:1/-1;">
+            <div class="flex gap-3 wrap">
+              <label class="flex items-center gap-1 small fw-600" style="text-transform:none;">
+                <input type="checkbox" name="veg" checked /> Veg
+              </label>
+              <label class="flex items-center gap-1 small fw-600" style="text-transform:none;">
+                <input type="checkbox" name="spicy" /> Spicy
+              </label>
+              <label class="flex items-center gap-1 small fw-600" style="text-transform:none;">
+                <input type="checkbox" name="chefPick" /> Chef's Pick
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary" id="quick-add-btn">+ Add Dish to Menu</button>
+          </div>
+        </form>
+      </section>
+
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
@@ -1074,6 +1154,101 @@
           App.toast(err?.message || 'Failed to add staff member (check UUID format)', 'accent');
         } finally {
           if (btn) { btn.disabled = false; btn.textContent = '+ Approve & Add Staff'; }
+        }
+      });
+    }
+
+    // Inline Quick Add Dish form inside Menu Catalog
+    const quickForm = container.querySelector('#quick-add-dish-form');
+    if (quickForm) {
+      const qHalfChk = quickForm.querySelector('#quick-half-toggle');
+      const qHalfInp = quickForm.querySelector('#quick-half-price');
+      if (qHalfChk && qHalfInp) {
+        qHalfChk.addEventListener('change', () => {
+          qHalfInp.disabled = !qHalfChk.checked;
+          if (qHalfChk.checked && !qHalfInp.value) {
+            const fullVal = Number(quickForm.querySelector('input[name="price"]')?.value || 0);
+            if (fullVal > 0) qHalfInp.value = Math.round(fullVal * 0.6);
+          }
+        });
+      }
+
+      const qFile = quickForm.querySelector('#quick-photo-file');
+      if (qFile) {
+        qFile.addEventListener('change', async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          try {
+            const { dataUrl, blob } = await compressImageFile(file);
+            ui.quickPhotoDataUrl = dataUrl;
+            ui.quickPhotoBlob = blob;
+            const prev = quickForm.querySelector('#quick-photo-preview');
+            if (prev) prev.innerHTML = `<img src="${dataUrl}" alt="Preview" style="width:100%;height:100%;object-fit:cover;" />`;
+            App.toast('Photo attached! Click "+ Add Dish to Menu" to save.', 'sage');
+          } catch (err) {
+            App.toast(err.message, 'accent');
+          }
+        });
+      }
+
+      const qClear = quickForm.querySelector('#quick-photo-clear');
+      if (qClear) {
+        qClear.addEventListener('click', () => {
+          resetQuickPhoto();
+          rerender();
+        });
+      }
+
+      quickForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = quickForm.querySelector('#quick-add-btn');
+        const fd = new FormData(quickForm);
+        const dishId = Store.uid('m');
+        const name = String(fd.get('name') || '').trim();
+        const category = String(fd.get('category') || 'Mains').trim() || 'Mains';
+        const fullPrice = Number(fd.get('price') || 0);
+        if (!name) return App.toast('Please enter a dish name.', 'accent');
+
+        let finalImage = '';
+        try {
+          if (ui.quickPhotoBlob) {
+            const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local' };
+            if (cs.mode === 'cloud' && cs.staff && global.CloudSync.uploadDishImage) {
+              if (btn) { btn.disabled = true; btn.textContent = 'Uploading photo…'; }
+              finalImage = await global.CloudSync.uploadDishImage(ui.quickPhotoBlob, dishId);
+            } else {
+              finalImage = ui.quickPhotoDataUrl || '';
+            }
+          }
+
+          const halfAvailable = fd.get('halfAvailable') === 'on';
+          const rawHalf = String(fd.get('halfPrice') || '').trim();
+          const halfPrice = halfAvailable
+            ? (rawHalf !== '' ? Math.max(0, Number(rawHalf)) : Math.round(fullPrice * 0.6))
+            : null;
+
+          Store.addMenuItem({
+            id: dishId,
+            name,
+            category,
+            price: fullPrice,
+            halfAvailable,
+            halfPrice,
+            prepTime: String(fd.get('prepTime') || '15 min').trim() || '15 min',
+            emoji: '🍽️',
+            description: String(fd.get('description') || '').trim(),
+            image: finalImage,
+            veg: fd.get('veg') === 'on',
+            spicy: fd.get('spicy') === 'on',
+            chefPick: fd.get('chefPick') === 'on'
+          });
+
+          resetQuickPhoto();
+          App.toast(`Added "${name}" to Menu Catalog!`, 'sage');
+          rerender();
+        } catch (err) {
+          App.toast(err?.message || 'Failed to add dish', 'accent');
+          if (btn) { btn.disabled = false; btn.textContent = '+ Add Dish to Menu'; }
         }
       });
     }
