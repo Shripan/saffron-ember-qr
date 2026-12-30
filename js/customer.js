@@ -514,6 +514,37 @@
       </div>`;
   }
 
+  function getUpsellSuggestions(state, cart) {
+    const inCartIds = new Set(cart.map((c) => c.menuId));
+    const cartCats = new Set(
+      cart.map((c) => state.menu.find((m) => m.id === c.menuId)?.category || '').filter(Boolean)
+    );
+    const hasCat = (re) => [...cartCats].some((c) => re.test(c));
+    const available = state.menu.filter((m) => m.available && !inCartIds.has(m.id));
+    const picked = [];
+    const push = (item, badge) => {
+      if (!item || picked.some((p) => p.item.id === item.id) || picked.length >= 3) return;
+      picked.push({ item, badge });
+    };
+
+    // 1. Admin hand-picked Combo / Pair-It-With upsells first
+    available.filter((m) => m.comboUpsell).forEach((m) => push(m, '✨ Combo Pick'));
+    // 2. Smart complementary category pairings
+    if (!hasCat(/drink|bev|bar|shake|mocktail|juice|tea|coffee/i)) {
+      available.filter((m) => /drink|bev|bar|shake|mocktail|juice|tea|coffee/i.test(m.category)).forEach((m) => push(m, '🥤 Pairs great'));
+    }
+    if (!hasCat(/dessert|sweet|cake|ice/i)) {
+      available.filter((m) => /dessert|sweet|cake|ice/i.test(m.category)).forEach((m) => push(m, '🍰 Sweet finish'));
+    }
+    if (!hasCat(/starter|appetizer|side|bread|naan|roti/i)) {
+      available.filter((m) => /starter|appetizer|side|bread|naan|roti/i.test(m.category)).forEach((m) => push(m, '🔥 Popular side'));
+    }
+    // 3. Fill remaining slots with Chef's Picks or any available dish
+    available.filter((m) => m.chefPick).forEach((m) => push(m, '★ Chef\'s Pick'));
+    available.forEach((m) => push(m, 'Pairs well'));
+    return picked;
+  }
+
   function renderCartDrawer(state, table, cart) {
     const rawSub = cartSubtotal(cart);
     const freeParcelMin = Number(state.settings.freeParcelOver || 0);
@@ -523,6 +554,30 @@
     const promo = Store.calcPromoDiscount(sub, ui.promoInput);
     const totals = Store.calcTotals(sub, promo.amount);
     const hasPromoCfg = Boolean(state.settings.promoCode && Number(state.settings.promoDiscountPct) > 0);
+    const upsells = cart.length ? getUpsellSuggestions(state, cart) : [];
+    const upsellHTML = upsells.length
+      ? `<div class="upsell-box">
+          <div class="upsell-head">
+            <span class="xs fw-700" style="text-transform:uppercase;letter-spacing:0.06em;color:var(--ink-2);">Pair It With</span>
+            <span class="xs muted">One-tap add</span>
+          </div>
+          <div class="upsell-strip">
+            ${upsells.map(({ item: u, badge }) => `
+              <div class="upsell-card">
+                <div class="upsell-thumb">${dishImageHTML(u)}</div>
+                <div class="upsell-info">
+                  <span class="badge badge-amber" style="padding:1px 6px;font-size:0.62rem;">${Store.esc(badge)}</span>
+                  <div class="upsell-name">${Store.esc(u.name)}</div>
+                  <div class="flex items-center justify-between gap-1" style="margin-top:4px;">
+                    <span class="xs fw-700">${Store.formatMoney(u.price)}</span>
+                    <button type="button" class="btn btn-primary btn-sm" data-upsell-add="${Store.esc(u.id)}" style="padding:3px 9px;font-size:0.72rem;">+ Add</button>
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>`
+      : '';
     return `
       <div class="overlay drawer-mode" data-overlay="cart">
         <div class="drawer" role="dialog" aria-modal="true">
@@ -568,6 +623,8 @@
                       </div>`;
                   }).join('')}
                 </div>
+
+                ${upsellHTML}
 
                 ${hasPromoCfg ? `
                   <div class="field">
@@ -950,6 +1007,29 @@
         const cart = Store.getCart(table.code);
         cart.splice(Number(b.dataset.cartRemove), 1);
         Store.saveCart(table.code, cart);
+        rerender();
+      })
+    );
+
+    container.querySelectorAll('[data-upsell-add]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const item = Store.getState().menu.find((m) => m.id === b.dataset.upsellAdd);
+        if (!item) return;
+        const cart = Store.getCart(table.code);
+        cart.push({
+          menuId: item.id,
+          name: item.name,
+          price: Number(item.price),
+          portion: 'full',
+          isParcel: false,
+          parcelCharge: 0,
+          qty: 1,
+          spice: 'Standard',
+          addons: [],
+          note: ''
+        });
+        Store.saveCart(table.code, cart);
+        App.toast(`Added ${item.name} to your order!`, 'sage');
         rerender();
       })
     );
