@@ -7,12 +7,54 @@
   const ui = {
     cloudModalOpen: false,
     authMode: 'signin', // 'signin' | 'signup'
-    loginRoleHint: 'admin', // 'admin' | 'kitchen'
+    loginRoleHint: 'platform', // 'platform' | 'client' | 'staff'
     loginTab: 'signin', // 'signin' | 'signup'
     redirectAfterLogin: null,
     loginError: '',
     loginNotice: '',
     installPrompt: null
+  };
+
+  const LOGIN_PORTALS = {
+    platform: {
+      icon: '⚡',
+      label: 'Platform Admin',
+      shortLabel: 'Platform Admin',
+      tag: 'Master Console',
+      heading: 'Platform Admin Login',
+      sub: 'Your master account with full control over all client restaurants, plans & settings.',
+      placeholder: 'admin@platform.com',
+      btnLabel: 'Sign In as Platform Admin →',
+      allowSignup: false,
+      defaultReqRole: 'owner',
+      heroDesc: 'Master access across all client restaurants, plans, owners & onboarding.'
+    },
+    client: {
+      icon: '👑',
+      label: 'Restaurant Login',
+      shortLabel: 'Restaurant',
+      tag: 'Client Owner',
+      heading: 'Restaurant Login',
+      sub: 'Client owner access for your restaurant’s menu, photos, prices, QR codes & sales.',
+      placeholder: 'owner@yourrestaurant.com',
+      btnLabel: 'Sign In to Restaurant →',
+      allowSignup: true,
+      defaultReqRole: 'owner',
+      heroDesc: 'Manage only your own restaurant: menu, photos, prices, Table QR Studio & staff.'
+    },
+    staff: {
+      icon: '👨‍🍳',
+      label: 'Staff Login',
+      shortLabel: 'Staff',
+      tag: 'Client Staff',
+      heading: 'Client Staff Login',
+      sub: 'Live kitchen orders, dish status updates, and waiter / water / bill alerts.',
+      placeholder: 'staff@restaurant.com',
+      btnLabel: 'Sign In as Staff →',
+      allowSignup: true,
+      defaultReqRole: 'kitchen',
+      heroDesc: 'Live incoming orders, status tracking, and table service alerts.'
+    }
   };
 
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -282,29 +324,39 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const isSignedInNonStaff = cs.mode === 'cloud' && cs.staffMissing;
     const isConnecting = cs.mode === 'connecting';
     const backHref = `#/table/${Store.esc(state.tables[0]?.code || 'T-01')}`;
+    const portalKey = LOGIN_PORTALS[ui.loginRoleHint] ? ui.loginRoleHint : 'platform';
+    const portal = LOGIN_PORTALS[portalKey];
+    if (!portal.allowSignup && ui.loginTab === 'signup') ui.loginTab = 'signin';
 
     mainEl.className = 'main';
     mainEl.innerHTML = `
-      <section class="login-shell" aria-label="Staff and Admin login">
+      <section class="login-shell" aria-label="Platform Admin, Restaurant, and Staff login">
         <aside class="login-hero">
           <div>
-            <span class="badge" style="background:rgba(255,255,255,0.14);color:#faf6f0;margin-bottom:14px;">🔒 Staff &amp; Admin Portal</span>
+            <span class="badge" style="background:rgba(255,255,255,0.14);color:#faf6f0;margin-bottom:14px;">🔒 Portal Sign-In</span>
             <h1 style="font-family:var(--font-display);font-size:1.95rem;line-height:1.1;margin:0 0 10px;">${Store.esc(state.settings.restaurantName)}</h1>
-            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">Customers order openly from the QR menu — no login required. Sign in here to manage tables, kitchen orders, dishes, and restaurant settings.</p>
+            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">Customers order openly from the QR menu — no login required. Choose your login portal to continue.</p>
 
             <div class="login-role-list">
-              <div class="login-role-item">
-                <div class="fw-700 small">👑 Restaurant Owner</div>
-                <div class="xs" style="color:rgba(250,246,240,0.72);">Manage only your own restaurant: menu, photos, prices, Table QR Studio, kitchen &amp; staff.</div>
-              </div>
-              <div class="login-role-item">
-                <div class="fw-700 small">🍳 Kitchen Staff</div>
-                <div class="xs" style="color:rgba(250,246,240,0.72);">Live incoming orders, status tracking, and waiter / water / bill alerts.</div>
-              </div>
-              <div class="login-role-item" style="border-color:rgba(245,158,11,0.38);background:rgba(245,158,11,0.12);">
-                <div class="fw-700 small">⚡ Platform Admin</div>
-                <div class="xs" style="color:rgba(250,246,240,0.78);">Full master access across all client restaurants, plans &amp; onboarding.</div>
-              </div>
+              ${['platform', 'client', 'staff'].map((k) => {
+                const p = LOGIN_PORTALS[k];
+                const isAct = portalKey === k;
+                const accentStyle = isAct
+                  ? (k === 'platform'
+                    ? 'border-color:rgba(245,158,11,0.68);background:rgba(245,158,11,0.18);'
+                    : k === 'client'
+                      ? 'border-color:rgba(200,75,49,0.72);background:rgba(200,75,49,0.20);'
+                      : 'border-color:rgba(74,179,130,0.68);background:rgba(45,106,79,0.28);')
+                  : '';
+                return `
+                  <button type="button" class="login-role-item login-role-item-btn ${isAct ? 'active' : ''}" data-role-tab="${k}" style="${accentStyle}">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="fw-700 small">${p.icon} ${Store.esc(p.label)}</span>
+                      <span class="login-hero-tag">${Store.esc(p.tag)}</span>
+                    </div>
+                    <div class="xs" style="color:rgba(250,246,240,0.74);margin-top:3px;">${Store.esc(p.heroDesc)}</div>
+                  </button>`;
+              }).join('')}
             </div>
           </div>
 
@@ -314,20 +366,35 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         </aside>
 
         <div class="login-panel">
-          <div class="login-role-tabs" role="tablist" style="margin-bottom:16px;">
-            <button type="button" class="login-role-tab ${ui.loginTab === 'signin' ? 'active' : ''}" data-auth-tab="signin">Sign In</button>
-            <button type="button" class="login-role-tab ${ui.loginTab === 'signup' ? 'active' : ''}" data-auth-tab="signup">Create Account</button>
+          <div class="xs fw-700 muted" style="text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Select Login Portal</div>
+          <div class="login-portal-grid" role="tablist" aria-label="Choose login option">
+            ${['platform', 'client', 'staff'].map((k) => {
+              const p = LOGIN_PORTALS[k];
+              const isAct = portalKey === k;
+              return `
+                <button type="button" role="tab" aria-selected="${isAct ? 'true' : 'false'}" class="login-portal-card ${isAct ? 'active' : ''} portal-${k}" data-role-tab="${k}">
+                  <span class="login-portal-icon" aria-hidden="true">${p.icon}</span>
+                  <span class="login-portal-title">${Store.esc(p.shortLabel)}</span>
+                  <span class="login-portal-sub">${Store.esc(p.tag)}</span>
+                </button>`;
+            }).join('')}
           </div>
 
-          <h2 style="font-family:var(--font-display);font-size:1.55rem;margin:0 0 4px;">${ui.loginTab === 'signup' ? 'Request Staff Account' : 'Welcome Back'}</h2>
-          <p class="small muted" style="margin:0 0 14px;">${ui.loginTab === 'signup' ? 'Submit your details below. No email link needed — your Restaurant Admin approves requests directly inside Settings.' : 'Use your authorized restaurant email & password.'}</p>
-
-          ${ui.loginTab === 'signin' ? `
-            <div class="flex gap-2" style="margin-bottom:14px;">
-              <button type="button" class="filter-pill ${ui.loginRoleHint === 'admin' ? 'active' : ''}" data-role-tab="admin" style="flex:1;">Owner / Admin</button>
-              <button type="button" class="filter-pill ${ui.loginRoleHint === 'kitchen' ? 'active' : ''}" data-role-tab="kitchen" style="flex:1;">Kitchen Staff</button>
+          ${portal.allowSignup ? `
+            <div class="login-role-tabs" role="tablist" style="margin-bottom:14px;">
+              <button type="button" class="login-role-tab ${ui.loginTab === 'signin' ? 'active' : ''}" data-auth-tab="signin">Sign In</button>
+              <button type="button" class="login-role-tab ${ui.loginTab === 'signup' ? 'active' : ''}" data-auth-tab="signup">Create Account</button>
             </div>
           ` : ''}
+
+          <h2 style="font-family:var(--font-display);font-size:1.5rem;margin:0 0 4px;">
+            ${ui.loginTab === 'signup' ? (portalKey === 'client' ? 'Request Restaurant Account' : 'Request Staff Account') : `${portal.icon} ${Store.esc(portal.heading)}`}
+          </h2>
+          <p class="small muted" style="margin:0 0 14px;">
+            ${ui.loginTab === 'signup'
+              ? 'Submit your details below. No email link needed — approval happens directly inside Settings.'
+              : Store.esc(portal.sub)}
+          </p>
 
           ${ui.loginError ? `<div class="alerts-banner" style="margin:0 0 14px;padding:10px 12px;"><span class="small fw-600" style="color:var(--danger);">${Store.esc(ui.loginError)}</span></div>` : ''}
           ${ui.loginNotice ? `<div class="card" style="margin:0 0 14px;padding:10px 12px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="small fw-600" style="color:var(--sage);">${Store.esc(ui.loginNotice)}</span></div>` : ''}
@@ -356,13 +423,13 @@ on conflict (user_id) do update set role = 'admin';</textarea>
                       </div>
                       <div class="field">
                         <label for="su-email">Email Address</label>
-                        <input id="su-email" class="input" type="email" name="email" placeholder="staff@restaurant.com" required autocomplete="email" />
+                        <input id="su-email" class="input" type="email" name="email" placeholder="${Store.esc(portal.placeholder)}" required autocomplete="email" />
                       </div>
                       <div class="field">
                         <label for="su-role">Request Access As</label>
                         <select id="su-role" class="select" name="requestedRole">
-                          <option value="kitchen">Kitchen Staff (Orders &amp; Alerts)</option>
-                          <option value="owner">Restaurant Owner (This Restaurant Only)</option>
+                          <option value="owner" ${portal.defaultReqRole === 'owner' ? 'selected' : ''}>Restaurant Owner (Client Owner — This Restaurant)</option>
+                          <option value="kitchen" ${portal.defaultReqRole === 'kitchen' ? 'selected' : ''}>Client Staff (Kitchen Orders &amp; Alerts)</option>
                         </select>
                       </div>
                       <div class="field">
@@ -382,7 +449,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
                   : `<form id="lock-login-form" class="flex-col gap-3">
                       <div class="field">
                         <label for="lock-email">Email Address</label>
-                        <input id="lock-email" class="input" type="email" name="email" placeholder="${ui.loginRoleHint === 'admin' ? 'owner@restaurant.com' : 'kitchen@restaurant.com'}" required autocomplete="username" />
+                        <input id="lock-email" class="input" type="email" name="email" placeholder="${Store.esc(portal.placeholder)}" required autocomplete="username" />
                       </div>
                       <div class="field">
                         <div class="flex items-center justify-between">
@@ -394,14 +461,17 @@ on conflict (user_id) do update set role = 'admin';</textarea>
                           <button type="button" class="pw-toggle" id="lock-pw-toggle" aria-label="Show password">Show</button>
                         </div>
                       </div>
-                      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">
-                        Sign In as ${ui.loginRoleHint === 'admin' ? 'Admin' : 'Staff'} →
+                      <button type="submit" class="btn ${portalKey === 'platform' ? 'btn-dark' : 'btn-primary'} btn-lg" style="width:100%;margin-top:6px;">
+                        ${Store.esc(portal.btnLabel)}
                       </button>
                     </form>
-                    <p class="xs muted" style="margin:12px 0 0;text-align:center;">New staff member? <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signup" style="padding:0 4px;color:var(--accent);">Create an account</button></p>`
+                    ${portal.allowSignup
+                      ? `<p class="xs muted" style="margin:12px 0 0;text-align:center;">${portalKey === 'client' ? 'New restaurant owner?' : 'New staff member?'} <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signup" style="padding:0 4px;color:var(--accent);">Create an account</button></p>`
+                      : `<p class="xs muted" style="margin:12px 0 0;text-align:center;">Master platform access only. Clients &amp; staff should choose their tab above.</p>`
+                    }`
               : `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
                   <div class="small fw-600" style="color:var(--amber);">Supabase is not connected on this device yet.</div>
-                  <div class="xs muted" style="margin-top:4px;">Connect your Supabase project to enable Staff &amp; Admin sign-in.</div>
+                  <div class="xs muted" style="margin-top:4px;">Connect your Supabase project to enable sign-in.</div>
                 </div>
                 <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-open-config">Configure Supabase</button>`
           }
@@ -421,7 +491,11 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     mainEl.querySelectorAll('[data-role-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
         ui.loginRoleHint = btn.dataset.roleTab;
+        if (!LOGIN_PORTALS[ui.loginRoleHint]?.allowSignup && ui.loginTab === 'signup') {
+          ui.loginTab = 'signin';
+        }
         ui.loginError = '';
+        ui.loginNotice = '';
         renderStaffLoginPage(mainEl, cs, route);
       });
     });
@@ -530,7 +604,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         } catch (err) {
           ui.loginError = err?.message || 'Invalid email or password.';
           btn.disabled = false;
-          btn.textContent = `Sign In as ${ui.loginRoleHint === 'admin' ? 'Admin' : 'Staff'} →`;
+          btn.textContent = portal.btnLabel;
           renderStaffLoginPage(mainEl, cs, route);
         }
       });
@@ -755,9 +829,31 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       ui.redirectAfterLogin = '#/superadmin';
     }
 
-    // Auto-redirect after staff signs in on #/login
+    // Auto-redirect after sign-in on #/login (enforcing real Supabase role separation)
     if (isLoginRoute && isStaffAuthed) {
-      const target = ui.redirectAfterLogin || (isAdminAuthed ? '#/admin' : '#/kitchen');
+      let target = ui.redirectAfterLogin;
+      if (!target) {
+        if (ui.loginRoleHint === 'platform') {
+          if (isSuperAdmin) {
+            target = '#/superadmin';
+          } else if (isAdminAuthed) {
+            target = '#/admin';
+            toast('Not a Platform Admin — opened your Restaurant Dashboard.', 'accent');
+          } else {
+            target = '#/kitchen';
+            toast('Not a Platform Admin — opened Kitchen Board.', 'accent');
+          }
+        } else if (ui.loginRoleHint === 'client') {
+          if (isAdminAuthed) {
+            target = '#/admin';
+          } else {
+            target = '#/kitchen';
+            toast('Staff account detected — opened Kitchen Board.', 'accent');
+          }
+        } else {
+          target = '#/kitchen';
+        }
+      }
       ui.redirectAfterLogin = null;
       window.location.hash = target;
       return;
