@@ -10,7 +10,24 @@
     const state = Store.getState();
     const cs = global.CloudSync ? global.CloudSync.getStatus() : { staff: null };
     const isAdmin = !cs.staff || cs.staff.role === 'admin';
-    const activeAlerts = state.alerts.filter((a) => !a.resolved);
+    const rawActiveAlerts = state.alerts.filter((a) => !a.resolved);
+    // Group repeat pings by (tableId, type) so staff sees one urgent ticket with a 2× / 3× count badge
+    const groupedMap = new Map();
+    rawActiveAlerts.forEach((al) => {
+      const key = `${al.tableId}__${al.type}`;
+      const existing = groupedMap.get(key);
+      if (!existing) {
+        groupedMap.set(key, { ...al, pingCount: 1 });
+      } else {
+        existing.pingCount += 1;
+        if (Number(al.createdAt || 0) > Number(existing.createdAt || 0)) {
+          existing.createdAt = al.createdAt;
+          existing.message = al.message;
+          existing.id = al.id;
+        }
+      }
+    });
+    const activeAlerts = [...groupedMap.values()].sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
     const activeOrders = state.orders.filter((o) => !o.paid && !o.cancelled);
 
     const cols = [
@@ -21,16 +38,18 @@
     ];
 
     const alertsHTML = activeAlerts.length
-      ? `<div class="alerts-banner">
-          <div class="flex items-center justify-between">
-            <strong class="small" style="color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">Live Table Service Alerts (${activeAlerts.length})</strong>
+      ? `<div class="alerts-banner urgent-banner">
+          <div class="flex items-center justify-between wrap gap-2">
+            <strong class="small" style="color:var(--accent);text-transform:uppercase;letter-spacing:0.05em;">🚨 Live Table Service Alerts (${activeAlerts.length}) · Re-pings every 8s</strong>
+            <span class="xs muted">Tap Done ✓ to stop chime</span>
           </div>
           ${activeAlerts.map((al) => `
-            <div class="alert-item">
+            <div class="alert-item urgent">
               <div class="flex items-center gap-2 wrap">
-                <span style="font-size:1.15rem;">${ALERT_ICON[al.type] || '🔔'}</span>
+                <span style="font-size:1.25rem;">${ALERT_ICON[al.type] || '🔔'}</span>
                 <span class="badge badge-dark mono">${Store.esc(al.tableCode)}</span>
                 <strong>${Store.esc(al.tableName)}</strong>
+                ${al.pingCount > 1 ? `<span class="badge badge-danger">Called ${al.pingCount}×</span>` : ''}
                 <span class="muted small">${Store.esc(al.message)}</span>
                 <span class="xs muted">· ${Store.timeAgo(al.createdAt)}</span>
               </div>
