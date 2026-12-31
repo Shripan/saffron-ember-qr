@@ -555,7 +555,7 @@
       .eq('status', 'pending')
       .order('created_at', { ascending: false });
     if (!error && Array.isArray(data)) {
-      status.staffRequests = data.map((r) => ({
+      const next = data.map((r) => ({
         id: r.id,
         userId: r.user_id,
         email: r.email,
@@ -564,8 +564,9 @@
         status: r.status,
         createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
       }));
-      emitStatus();
-      if (global.App && global.App.render) global.App.render();
+      const changed = JSON.stringify(next.map((r) => `${r.id}:${r.status}:${r.requestedRole}`)) !== JSON.stringify((status.staffRequests || []).map((r) => `${r.id}:${r.status}:${r.requestedRole}`));
+      status.staffRequests = next;
+      if (changed) emitStatus();
     }
     return status.staffRequests;
   }
@@ -618,15 +619,16 @@
       .select('user_id, email, display_name, role, created_at')
       .order('created_at', { ascending: true });
     if (!error && Array.isArray(data)) {
-      status.staffList = data.map((r) => ({
+      const next = data.map((r) => ({
         userId: r.user_id,
         email: r.email,
         displayName: r.display_name || r.email,
         role: r.role,
         createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
       }));
-      emitStatus();
-      if (global.App && global.App.render) global.App.render();
+      const changed = JSON.stringify(next.map((r) => `${r.userId}:${r.role}:${r.displayName}`)) !== JSON.stringify((status.staffList || []).map((r) => `${r.userId}:${r.role}:${r.displayName}`));
+      status.staffList = next;
+      if (changed) emitStatus();
     }
     return status.staffList;
   }
@@ -680,14 +682,16 @@
       .order('created_at', { ascending: false })
       .limit(100);
     if (!error && Array.isArray(data)) {
-      status.feedbackList = data.map((r) => ({
+      const next = data.map((r) => ({
         id: r.id,
         tableCode: r.table_code,
         rating: Number(r.rating),
         comment: r.comment || '',
         createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
       }));
-      emitStatus();
+      const changed = JSON.stringify(next.map((r) => `${r.id}:${r.rating}:${r.comment}`)) !== JSON.stringify((status.feedbackList || []).map((r) => `${r.id}:${r.rating}:${r.comment}`));
+      status.feedbackList = next;
+      if (changed) emitStatus();
     }
     return status.feedbackList;
   }
