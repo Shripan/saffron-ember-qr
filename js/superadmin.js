@@ -47,7 +47,10 @@
         <tr>
           <td>
             <div class="fw-700">${Store.esc(r.name)} ${isCurrent ? '<span class="badge badge-sage" style="font-size:0.64rem;margin-left:4px;">Current</span>' : ''}</div>
-            <div class="xs mono muted">?r=${Store.esc(r.slug)}${r.ownerEmail ? ` · ${Store.esc(r.ownerEmail)}` : ''}</div>
+            <div class="xs mono muted">
+              ${r.restaurantCode ? `<button type="button" class="btn btn-ghost btn-sm" data-sa-copy-code="${Store.esc(r.restaurantCode)}" title="Copy Restaurant Login ID" style="padding:1px 6px;font-size:0.7rem;border:1px solid var(--line);color:var(--ink);margin-right:4px;">ID: <strong>${Store.esc(r.restaurantCode)}</strong></button>` : ''}
+              ?r=${Store.esc(r.slug)}${r.ownerEmail ? ` · ${Store.esc(r.ownerEmail)}` : ''}
+            </div>
           </td>
           <td>
             <select class="select" data-sa-plan="${Store.esc(r.id)}" style="width:auto;padding:5px 9px;font-size:0.8rem;">
@@ -206,7 +209,7 @@
         }
         try {
           if (btn) { btn.disabled = true; btn.textContent = 'Creating…'; }
-          await global.CloudSync.createRestaurant({
+          const newId = await global.CloudSync.createRestaurant({
             name,
             slug,
             ownerEmail: String(fd.get('ownerEmail') || '').trim(),
@@ -215,7 +218,13 @@
           });
           form.reset();
           slugTouched = false;
-          App.toast(`Created "${name}"! Live link: ?r=${slug}`, 'sage');
+          const created = (global.CloudSync.getStatus().restaurantsList || []).find((x) => x.id === newId || x.slug === slug);
+          App.toast(
+            created?.restaurantCode
+              ? `Created "${name}"! Login ID: ${created.restaurantCode}`
+              : `Created "${name}"! Live link: ?r=${slug}`,
+            'sage'
+          );
         } catch (err) {
           App.toast(err?.message || 'Failed to create restaurant', 'accent');
         } finally {
@@ -268,6 +277,15 @@
         } catch (err) {
           App.toast(err?.message || 'Failed to assign owner', 'accent');
         }
+      });
+    });
+
+    container.querySelectorAll('[data-sa-copy-code]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.saCopyCode;
+        navigator.clipboard?.writeText(code)
+          .then(() => App.toast(`Copied Restaurant ID: ${code}`, 'sage'))
+          .catch(() => App.toast(`Restaurant ID: ${code}`));
       });
     });
 
