@@ -1207,6 +1207,16 @@
     return data;
   }
 
+  async function deleteRestaurant(restaurantId) {
+    if (!supabase || !status.isSuperAdmin) throw new Error('Only Platform Admin can remove restaurants.');
+    const { data, error } = await supabase.rpc('delete_saas_restaurant', {
+      p_restaurant_id: restaurantId
+    });
+    if (error) throw error;
+    await fetchAllRestaurants();
+    return data;
+  }
+
   function switchRestaurant(slug, hash = '#/admin') {
     const clean = String(slug || DEFAULT_SLUG).trim().toLowerCase();
     try { sessionStorage.setItem('tableqr_active_slug', clean); } catch (_) {}
@@ -1224,6 +1234,7 @@
     createRestaurant,
     updateRestaurant,
     assignRestaurantOwner,
+    deleteRestaurant,
     switchRestaurant,
     fetchPopularDishes,
     fetchFeedback,
