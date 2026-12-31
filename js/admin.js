@@ -1156,7 +1156,8 @@
         const blob = new Blob([[header, ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = `grill-aroma-sales-${ui.reportPeriod}.csv`;
+        const slug = (global.CloudSync?.getStatus?.().restaurantSlug || Store.getState().settings.restaurantName || 'restaurant').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+        a.download = `${slug || 'restaurant'}-sales-${ui.reportPeriod}.csv`;
         document.body.appendChild(a);
         a.click();
         a.remove();
