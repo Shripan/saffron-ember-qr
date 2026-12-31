@@ -84,7 +84,20 @@
       half: 'हाफ़',
       full: 'फुल',
       bestseller: 'लोकप्रिय',
-      cat: { All: 'सभी', Starters: 'स्टार्टर्स', Pizza: 'पिज़्ज़ा', Mains: 'मुख्य व्यंजन', Drinks: 'पेय', Desserts: 'मिठाई' }
+      cat: {
+        All: 'सभी',
+        Starters: 'स्टार्टर्स',
+        'Grill & Tandoor': 'ग्रिल और तंदूर',
+        Pizza: 'पिज़्ज़ा',
+        Mains: 'मुख्य व्यंजन',
+        'Breads & Rice': 'रोटी और चावल',
+        'Soups & Salads': 'सूप और सलाद',
+        'Chinese & Indo-Chinese': 'चाइनीज़',
+        'Rolls & Burgers': 'रोल और बर्गर',
+        'Sides & Accompaniments': 'साइड्स',
+        Drinks: 'पेय',
+        Desserts: 'मिठाई'
+      }
     },
     bn: {
       dineIn: 'ডাইন-ইন',
@@ -123,7 +136,20 @@
       half: 'হাফ',
       full: 'ফুল',
       bestseller: 'জনপ্রিয়',
-      cat: { All: 'সব', Starters: 'স্টার্টার্স', Pizza: 'পিৎজা', Mains: 'মূল খাবার', Drinks: 'পানীয়', Desserts: 'মিষ্টি' }
+      cat: {
+        All: 'সব',
+        Starters: 'স্টার্টার্স',
+        'Grill & Tandoor': 'গ্রিল ও তন্দুর',
+        Pizza: 'পিৎজা',
+        Mains: 'মূল খাবার',
+        'Breads & Rice': 'রুটি ও ভাত',
+        'Soups & Salads': 'স্যুপ ও সালাদ',
+        'Chinese & Indo-Chinese': 'চাইনিজ',
+        'Rolls & Burgers': 'রোল ও বার্গার',
+        'Sides & Accompaniments': 'সাইডস',
+        Drinks: 'পানীয়',
+        Desserts: 'মিষ্টি'
+      }
     }
   };
 
