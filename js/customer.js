@@ -14,6 +14,7 @@
     feedbackSubmittedRating: 0,
     feedbackRating: 5,
     promoInput: '',
+    placingOrder: false,
     customItemId: null,
     customDefaultParcel: false,
     selectedTipPct: 10,
@@ -1085,24 +1086,37 @@
     const placeBtn = container.querySelector('[data-act="place-order"]');
     if (placeBtn) {
       placeBtn.addEventListener('click', () => {
+        if (ui.placingOrder) return;
         if (Store.getState().settings.isOpen === false) {
           App.toast('New orders are currently paused by the restaurant.', 'accent');
           return;
         }
+        const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local' };
+        if (cs.mode === 'cloud' && !cs.user?.uid) {
+          App.toast('Enable "Anonymous Sign-Ins" in Supabase Auth Providers so guests can place orders.', 'accent');
+          return;
+        }
         const cart = Store.getCart(table.code);
         if (!cart.length) return;
+        ui.placingOrder = true;
+        placeBtn.disabled = true;
+        placeBtn.textContent = 'Sending order…';
+
         const guestName = container.querySelector('#order-guest')?.value || '';
         const note = container.querySelector('#order-note')?.value || '';
         const promoCode = placeBtn.dataset.promoCode || '';
         const discountAmount = Number(placeBtn.dataset.discountAmt || 0);
-        const order = Store.placeOrder({ table, tableToken: activeSig, guestName, note, items: cart, promoCode, discountAmount });
+
+        // Close drawer & clear promo BEFORE Store.placeOrder emits so the page renders ONCE cleanly (no empty-drawer flash/glitch!)
         ui.cartOpen = false;
         ui.promoInput = '';
-        // Ask optional Notification permission so diner hears Order Ready even if tab is backgrounded (#7)
-        try { if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission(); } catch (_) {}
+        const order = Store.placeOrder({ table, tableToken: activeSig, guestName, note, items: cart, promoCode, discountAmount });
+        ui.placingOrder = false;
+
         App.toast(`Order #${order.orderNo} sent to the kitchen for ${table.name}!`, 'sage');
-        rerender();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        requestAnimationFrame(() => {
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
       });
     }
 
