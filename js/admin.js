@@ -615,14 +615,15 @@
   }
 
   function renderStaffDirectorySection() {
-    const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null, staffList: [], staffRequests: [] };
+    const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null, staffList: [], teamList: [], staffRequests: [], restaurantCode: '' };
     const isMgr = Boolean(cs.isSuperAdmin || cs.staff?.role === 'owner' || cs.staff?.role === 'admin');
     // Strictly Restaurant Owner or Platform Admin: hidden from kitchen staff
     if (cs.mode === 'cloud' && !isMgr) return '';
 
+    const team = cs.mode === 'cloud' ? (cs.teamList || []) : [];
     const list = cs.mode === 'cloud' ? (cs.staffList || []) : [];
     const requests = cs.mode === 'cloud' ? (cs.staffRequests || []) : [];
-    const myUid = cs.user?.uid || '';
+    const restCode = cs.restaurantCode || '';
 
     const pendingBanner = requests.length
       ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin-bottom:16px;">
@@ -650,95 +651,122 @@
         </div>`
       : '';
 
-    const staffRows = list.length
-      ? list.map((m) => {
-          const isMe = m.userId === myUid;
-          const shortUid = m.userId ? `${m.userId.slice(0, 8)}…${m.userId.slice(-4)}` : '—';
+    const teamRows = team.length
+      ? team.map((m) => {
           const joined = m.createdAt ? new Date(m.createdAt).toLocaleDateString() : '—';
           return `
             <tr>
               <td>
-                <div class="fw-700">${Store.esc(m.displayName)}${isMe ? ` <span class="badge badge-sage" style="font-size:0.65rem;margin-left:4px;">You</span>` : ''}</div>
-                <div class="xs muted">${Store.esc(m.email)}</div>
+                <div class="fw-700">${Store.esc(m.name)}</div>
+                <div class="xs muted">${[m.phone, m.email].filter(Boolean).map((x) => Store.esc(x)).join(' · ') || 'No contact added'}</div>
               </td>
               <td>
-                <span class="badge ${(m.role === 'owner' || m.role === 'admin') ? 'badge-dark' : 'badge-blue'}">${(m.role === 'owner' || m.role === 'admin') ? '👑 Owner' : '🍳 Kitchen'}</span>
+                <span class="badge badge-neutral">${Store.esc(m.role || 'Kitchen Staff')}</span>
               </td>
+              <td class="xs muted">${m.shift ? Store.esc(m.shift) : '—'}</td>
               <td>
-                <code class="xs mono muted" title="${Store.esc(m.userId)}">${Store.esc(shortUid)}</code>
+                <button type="button" class="btn btn-sm ${m.active ? 'btn-sage' : 'btn-outline'}" data-tm-toggle="${Store.esc(m.id)}" data-tm-active="${m.active ? 'false' : 'true'}">
+                  ${m.active ? '● Active' : 'Off Duty'}
+                </button>
               </td>
               <td class="xs muted">${Store.esc(joined)}</td>
               <td style="text-align:right;white-space:nowrap;">
-                ${isMe
-                  ? `<span class="xs muted">${cs.isSuperAdmin ? 'Platform Admin' : 'Current Owner'}</span>`
-                  : `<div class="flex gap-1 items-center" style="justify-content:flex-end;">
-                      <select class="select" data-s-role="${Store.esc(m.userId)}" data-s-email="${Store.esc(m.email)}" data-s-name="${Store.esc(m.displayName)}" style="width:auto;padding:4px 8px;font-size:0.78rem;">
-                        <option value="kitchen" ${m.role === 'kitchen' ? 'selected' : ''}>Kitchen</option>
-                        <option value="owner" ${(m.role === 'owner' || m.role === 'admin') ? 'selected' : ''}>Owner</option>
-                      </select>
-                      <button class="btn btn-ghost btn-sm" style="color:var(--danger)" data-s-remove="${Store.esc(m.userId)}">Remove</button>
-                    </div>`
-                }
+                <button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger);" data-tm-remove="${Store.esc(m.id)}">Remove</button>
               </td>
             </tr>`;
         }).join('')
-      : `<tr><td colspan="5" style="text-align:center;padding:24px;" class="small muted">No staff accounts found yet.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;padding:24px;" class="small muted">No staff added yet. Add your first staff member below!</td></tr>`;
 
     return `
       <section style="margin-top:28px;">
         <div class="flex items-end justify-between gap-2 wrap" style="margin-bottom:12px;">
           <div>
-            <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Restaurant Owner &amp; Staff Team <span class="badge badge-dark" style="vertical-align:middle;margin-left:6px;font-size:0.68rem;">Owner / Platform Admin</span></h2>
-            <p class="small muted" style="margin:2px 0 0;">Authorized people who can manage this restaurant only.</p>
+            <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Staff Settings &amp; Team <span class="badge badge-dark" style="vertical-align:middle;margin-left:6px;font-size:0.68rem;">Owner / Platform Admin</span></h2>
+            <p class="small muted" style="margin:2px 0 0;">Add and manage your restaurant's staff members right here. There is no separate staff login option on the login page.</p>
           </div>
-          <span class="badge badge-neutral">${list.length} ${list.length === 1 ? 'member' : 'members'}</span>
+          <div class="flex items-center gap-2 wrap">
+            ${restCode ? `<button type="button" class="btn btn-outline btn-sm mono" id="btn-copy-rest-code" data-code="${Store.esc(restCode)}" title="Click to copy your Restaurant Login ID">🔑 Login ID: <strong>${Store.esc(restCode)}</strong></button>` : ''}
+            <span class="badge badge-neutral">${team.length} ${team.length === 1 ? 'staff' : 'staff'}</span>
+          </div>
         </div>
 
         ${pendingBanner}
 
-        <div class="data-table-wrap" style="margin-bottom:16px;">
+        <div class="card" style="padding:18px 20px;margin-bottom:16px;background:var(--surface-warm);border-style:dashed;border-color:var(--line-strong);">
+          <h3 style="font-family:var(--font-display);margin:0 0 6px;font-size:1.05rem;">➕ Add Staff Member</h3>
+          <p class="xs muted" style="margin:0 0 12px;">Added directly by the restaurant owner for this restaurant only.</p>
+          <form id="add-team-form" class="form-grid">
+            <div class="field">
+              <label>Full Name *</label>
+              <input class="input" name="name" required placeholder="e.g., Rahul Sharma" />
+            </div>
+            <div class="field">
+              <label>Role *</label>
+              <select class="select" name="role">
+                <option value="Kitchen Staff">Kitchen Staff</option>
+                <option value="Chef">Chef</option>
+                <option value="Waiter / Server">Waiter / Server</option>
+                <option value="Cashier">Cashier</option>
+                <option value="Manager">Manager</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Phone Number (Optional)</label>
+              <input class="input" name="phone" placeholder="+91 98765 43210" />
+            </div>
+            <div class="field">
+              <label>Email Address (Optional)</label>
+              <input class="input" type="email" name="email" placeholder="staff@restaurant.com" />
+            </div>
+            <div class="field" style="grid-column:1/-1;">
+              <label>Shift / Notes (Optional)</label>
+              <input class="input" name="shift" placeholder="e.g., Morning 10 AM – 6 PM" />
+            </div>
+            <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-add-team">+ Add Staff Member</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="data-table-wrap" style="margin-bottom:${list.length ? '18px' : '0'};">
           <table class="data-table">
             <thead>
               <tr>
                 <th>Staff Member</th>
                 <th>Role</th>
-                <th>User UID</th>
+                <th>Shift</th>
+                <th>Status</th>
                 <th>Added</th>
                 <th style="text-align:right;">Manage</th>
               </tr>
             </thead>
-            <tbody>${staffRows}</tbody>
+            <tbody>${teamRows}</tbody>
           </table>
         </div>
 
-        <div class="card" style="padding:18px 20px;">
-          <h3 style="font-family:var(--font-display);margin:0 0 6px;font-size:1.05rem;">Approve / Add New Staff Member</h3>
-          <p class="xs muted" style="margin:0 0 12px;">Have the staff member create an account on <strong>#/login → Create Account</strong>, copy their <strong>User UID</strong>, and paste it below to approve them instantly.</p>
-          <form id="add-staff-form" class="form-grid">
-            <div class="field">
-              <label>User UID (from Pending Approval)</label>
-              <input class="input mono" name="userId" required placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="font-size:0.82rem;" />
-            </div>
-            <div class="field">
-              <label>Email Address</label>
-              <input class="input" type="email" name="email" required placeholder="kitchen@restaurant.com" />
-            </div>
-            <div class="field">
-              <label>Full Name</label>
-              <input class="input" name="displayName" required placeholder="e.g., Rahul Sharma" />
-            </div>
-            <div class="field">
-              <label>Role</label>
-              <select class="select" name="role">
-                <option value="kitchen">Kitchen Staff (Orders &amp; Alerts)</option>
-                <option value="admin">Admin / Owner (Full Access)</option>
-              </select>
-            </div>
-            <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
-              <button type="submit" class="btn btn-primary btn-sm">+ Approve &amp; Add Staff</button>
-            </div>
-          </form>
-        </div>
+        ${list.length ? `
+          <div class="xs muted fw-700" style="text-transform:uppercase;letter-spacing:0.05em;margin:14px 0 8px;">Restaurant Login Account(s)</div>
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <tbody>
+                ${list.map((m) => `
+                  <tr>
+                    <td>
+                      <div class="fw-700">${Store.esc(m.displayName)}</div>
+                      <div class="xs muted">${Store.esc(m.email)}</div>
+                    </td>
+                    <td><span class="badge ${(m.role === 'owner' || m.role === 'admin') ? 'badge-dark' : 'badge-blue'}">${(m.role === 'owner' || m.role === 'admin') ? '👑 Owner' : '🍳 Kitchen'}</span></td>
+                    <td style="text-align:right;">
+                      ${m.userId === (cs.user?.uid || '')
+                        ? `<span class="xs muted">${cs.isSuperAdmin ? 'Platform Admin' : 'Current Owner'}</span>`
+                        : `<button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger);" data-s-remove="${Store.esc(m.userId)}">Remove</button>`
+                      }
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : ''}
       </section>
     `;
   }
@@ -1221,6 +1249,65 @@
         try {
           await global.CloudSync.removeStaffMember(btn.dataset.sRemove);
           App.toast('Staff access revoked', 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to remove staff', 'accent');
+        }
+      });
+    });
+
+    const copyCodeBtn = container.querySelector('#btn-copy-rest-code');
+    if (copyCodeBtn) {
+      copyCodeBtn.addEventListener('click', () => {
+        const code = copyCodeBtn.dataset.code || '';
+        navigator.clipboard?.writeText(code)
+          .then(() => App.toast(`Copied Restaurant Login ID: ${code}`, 'sage'))
+          .catch(() => App.toast(`Restaurant Login ID: ${code}`));
+      });
+    }
+
+    const addTeamForm = container.querySelector('#add-team-form');
+    if (addTeamForm) {
+      addTeamForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(addTeamForm);
+        const btn = addTeamForm.querySelector('#btn-add-team');
+        try {
+          if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
+          await global.CloudSync.addTeamMember({
+            name: String(fd.get('name') || ''),
+            role: String(fd.get('role') || 'Kitchen Staff'),
+            phone: String(fd.get('phone') || ''),
+            email: String(fd.get('email') || ''),
+            shift: String(fd.get('shift') || '')
+          });
+          addTeamForm.reset();
+          App.toast('Staff member added to your restaurant!', 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to add staff member', 'accent');
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = '+ Add Staff Member'; }
+        }
+      });
+    }
+
+    container.querySelectorAll('[data-tm-toggle]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const nextActive = btn.dataset.tmActive === 'true';
+        try {
+          await global.CloudSync.updateTeamMember(btn.dataset.tmToggle, { active: nextActive });
+          App.toast(nextActive ? 'Staff marked Active' : 'Staff marked Off Duty', nextActive ? 'sage' : '');
+        } catch (err) {
+          App.toast(err?.message || 'Failed to update staff status', 'accent');
+        }
+      });
+    });
+
+    container.querySelectorAll('[data-tm-remove]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!confirm('Remove this staff member from your restaurant?')) return;
+        try {
+          await global.CloudSync.removeTeamMember(btn.dataset.tmRemove);
+          App.toast('Staff member removed', 'sage');
         } catch (err) {
           App.toast(err?.message || 'Failed to remove staff', 'accent');
         }
