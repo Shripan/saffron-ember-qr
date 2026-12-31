@@ -7,8 +7,10 @@
   const ui = {
     cloudModalOpen: false,
     authMode: 'signin', // 'signin' | 'signup'
-    loginRoleHint: 'platform', // 'platform' | 'client' | 'staff'
+    loginRoleHint: 'platform', // 'platform' | 'restaurant'
     loginTab: 'signin', // 'signin' | 'signup'
+    loginRestaurantId: '',
+    createdRestaurant: null, // { id, slug, name, restaurantCode, email, signedIn }
     redirectAfterLogin: null,
     loginError: '',
     loginNotice: '',
@@ -26,34 +28,19 @@
       placeholder: 'admin@platform.com',
       btnLabel: 'Sign In as Platform Admin →',
       allowSignup: false,
-      defaultReqRole: 'owner',
       heroDesc: 'Master access across all client restaurants, plans, owners & onboarding.'
     },
-    client: {
+    restaurant: {
       icon: '👑',
       label: 'Restaurant Login',
-      shortLabel: 'Restaurant',
-      tag: 'Client Owner',
+      shortLabel: 'Restaurant Login',
+      tag: 'Unique ID + Password',
       heading: 'Restaurant Login',
-      sub: 'Client owner access for your restaurant’s menu, photos, prices, QR codes & sales.',
-      placeholder: 'owner@yourrestaurant.com',
+      sub: 'Sign in with your Unique Restaurant ID and account password. Staff are added inside Settings.',
+      placeholder: 'e.g., GRL-1001',
       btnLabel: 'Sign In to Restaurant →',
       allowSignup: true,
-      defaultReqRole: 'owner',
-      heroDesc: 'Manage only your own restaurant: menu, photos, prices, Table QR Studio & staff.'
-    },
-    staff: {
-      icon: '👨‍🍳',
-      label: 'Staff Login',
-      shortLabel: 'Staff',
-      tag: 'Client Staff',
-      heading: 'Client Staff Login',
-      sub: 'Live kitchen orders, dish status updates, and waiter / water / bill alerts.',
-      placeholder: 'staff@restaurant.com',
-      btnLabel: 'Sign In as Staff →',
-      allowSignup: true,
-      defaultReqRole: 'kitchen',
-      heroDesc: 'Live incoming orders, status tracking, and table service alerts.'
+      heroDesc: 'Owner portal using your Unique Restaurant ID. Add & manage staff inside Settings.'
     }
   };
 
@@ -321,7 +308,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
   function renderStaffLoginPage(mainEl, cs, route) {
     const state = Store.getState();
-    const isSignedInNonStaff = cs.mode === 'cloud' && cs.staffMissing;
+    const isSignedInNonStaff = cs.mode === 'cloud' && cs.staffMissing && !ui.createdRestaurant;
     const isConnecting = cs.mode === 'connecting';
     const backHref = `#/table/${Store.esc(state.tables[0]?.code || 'T-01')}`;
     const portalKey = LOGIN_PORTALS[ui.loginRoleHint] ? ui.loginRoleHint : 'platform';
@@ -330,23 +317,21 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
     mainEl.className = 'main';
     mainEl.innerHTML = `
-      <section class="login-shell" aria-label="Platform Admin, Restaurant, and Staff login">
+      <section class="login-shell" aria-label="Platform Admin and Restaurant Login">
         <aside class="login-hero">
           <div>
             <span class="badge" style="background:rgba(255,255,255,0.14);color:#faf6f0;margin-bottom:14px;">🔒 Portal Sign-In</span>
             <h1 style="font-family:var(--font-display);font-size:1.95rem;line-height:1.1;margin:0 0 10px;">${Store.esc(state.settings.restaurantName)}</h1>
-            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">Customers order openly from the QR menu — no login required. Choose your login portal to continue.</p>
+            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">Customers order openly from the QR menu — no login required. Choose your portal below to continue.</p>
 
             <div class="login-role-list">
-              ${['platform', 'client', 'staff'].map((k) => {
+              ${['platform', 'restaurant'].map((k) => {
                 const p = LOGIN_PORTALS[k];
                 const isAct = portalKey === k;
                 const accentStyle = isAct
                   ? (k === 'platform'
                     ? 'border-color:rgba(245,158,11,0.68);background:rgba(245,158,11,0.18);'
-                    : k === 'client'
-                      ? 'border-color:rgba(200,75,49,0.72);background:rgba(200,75,49,0.20);'
-                      : 'border-color:rgba(74,179,130,0.68);background:rgba(45,106,79,0.28);')
+                    : 'border-color:rgba(200,75,49,0.72);background:rgba(200,75,49,0.20);')
                   : '';
                 return `
                   <button type="button" class="login-role-item login-role-item-btn ${isAct ? 'active' : ''}" data-role-tab="${k}" style="${accentStyle}">
@@ -358,123 +343,155 @@ on conflict (user_id) do update set role = 'admin';</textarea>
                   </button>`;
               }).join('')}
             </div>
+
+            <div class="xs" style="margin-top:14px;color:rgba(250,246,240,0.66);position:relative;z-index:1;">
+              💡 Staff members are added directly by the Restaurant Owner inside <strong>Settings → Staff Team</strong>.
+            </div>
           </div>
 
-          <div style="margin-top:26px;position:relative;z-index:1;">
+          <div style="margin-top:24px;position:relative;z-index:1;">
             <a href="${backHref}" class="chip-action">← Back to Customer Menu</a>
           </div>
         </aside>
 
         <div class="login-panel">
-          <div class="xs fw-700 muted" style="text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Select Login Portal</div>
-          <div class="login-portal-grid" role="tablist" aria-label="Choose login option">
-            ${['platform', 'client', 'staff'].map((k) => {
-              const p = LOGIN_PORTALS[k];
-              const isAct = portalKey === k;
-              return `
-                <button type="button" role="tab" aria-selected="${isAct ? 'true' : 'false'}" class="login-portal-card ${isAct ? 'active' : ''} portal-${k}" data-role-tab="${k}">
-                  <span class="login-portal-icon" aria-hidden="true">${p.icon}</span>
-                  <span class="login-portal-title">${Store.esc(p.shortLabel)}</span>
-                  <span class="login-portal-sub">${Store.esc(p.tag)}</span>
-                </button>`;
-            }).join('')}
-          </div>
-
-          ${portal.allowSignup ? `
-            <div class="login-role-tabs" role="tablist" style="margin-bottom:14px;">
-              <button type="button" class="login-role-tab ${ui.loginTab === 'signin' ? 'active' : ''}" data-auth-tab="signin">Sign In</button>
-              <button type="button" class="login-role-tab ${ui.loginTab === 'signup' ? 'active' : ''}" data-auth-tab="signup">Create Account</button>
+          ${ui.createdRestaurant ? `
+            <div class="restaurant-id-card">
+              <div class="badge badge-sage" style="margin-bottom:10px;">✓ Restaurant Account Created</div>
+              <h2 style="font-family:var(--font-display);font-size:1.45rem;margin:0 0 6px;">${Store.esc(ui.createdRestaurant.name)}</h2>
+              <p class="small muted" style="margin:0 0 14px;">Save your <strong>Unique Restaurant ID</strong> below. Use this ID together with your password whenever you sign in.</p>
+              <div class="restaurant-id-box">
+                <div class="xs fw-700 muted" style="text-transform:uppercase;letter-spacing:0.06em;">Your Unique Restaurant ID</div>
+                <div class="restaurant-id-value mono" id="created-rest-id">${Store.esc(ui.createdRestaurant.restaurantCode)}</div>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-copy-created-id">Copy Restaurant ID</button>
+              </div>
+              <div class="xs muted" style="margin:12px 0 16px;">Account email: <strong>${Store.esc(ui.createdRestaurant.email)}</strong></div>
+              ${ui.createdRestaurant.signedIn
+                ? `<button type="button" class="btn btn-primary btn-lg" style="width:100%;" id="btn-enter-new-rest">Enter My Restaurant Dashboard →</button>`
+                : `<button type="button" class="btn btn-primary btn-lg" style="width:100%;" id="btn-goto-id-login">Sign In with This ID →</button>`
+              }
             </div>
-          ` : ''}
+          ` : `
+            <div class="xs fw-700 muted" style="text-transform:uppercase;letter-spacing:0.06em;margin-bottom:8px;">Select Login Portal</div>
+            <div class="login-portal-grid" role="tablist" aria-label="Choose login option">
+              ${['platform', 'restaurant'].map((k) => {
+                const p = LOGIN_PORTALS[k];
+                const isAct = portalKey === k;
+                return `
+                  <button type="button" role="tab" aria-selected="${isAct ? 'true' : 'false'}" class="login-portal-card ${isAct ? 'active' : ''} portal-${k}" data-role-tab="${k}">
+                    <span class="login-portal-icon" aria-hidden="true">${p.icon}</span>
+                    <span class="login-portal-title">${Store.esc(p.shortLabel)}</span>
+                    <span class="login-portal-sub">${Store.esc(p.tag)}</span>
+                  </button>`;
+              }).join('')}
+            </div>
 
-          <h2 style="font-family:var(--font-display);font-size:1.5rem;margin:0 0 4px;">
-            ${ui.loginTab === 'signup' ? (portalKey === 'client' ? 'Request Restaurant Account' : 'Request Staff Account') : `${portal.icon} ${Store.esc(portal.heading)}`}
-          </h2>
-          <p class="small muted" style="margin:0 0 14px;">
-            ${ui.loginTab === 'signup'
-              ? 'Submit your details below. No email link needed — approval happens directly inside Settings.'
-              : Store.esc(portal.sub)}
-          </p>
+            ${portal.allowSignup ? `
+              <div class="login-role-tabs" role="tablist" style="margin-bottom:14px;">
+                <button type="button" class="login-role-tab ${ui.loginTab === 'signin' ? 'active' : ''}" data-auth-tab="signin">Sign In</button>
+                <button type="button" class="login-role-tab ${ui.loginTab === 'signup' ? 'active' : ''}" data-auth-tab="signup">Create Account</button>
+              </div>
+            ` : ''}
 
-          ${ui.loginError ? `<div class="alerts-banner" style="margin:0 0 14px;padding:10px 12px;"><span class="small fw-600" style="color:var(--danger);">${Store.esc(ui.loginError)}</span></div>` : ''}
-          ${ui.loginNotice ? `<div class="card" style="margin:0 0 14px;padding:10px 12px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="small fw-600" style="color:var(--sage);">${Store.esc(ui.loginNotice)}</span></div>` : ''}
+            <h2 style="font-family:var(--font-display);font-size:1.5rem;margin:0 0 4px;">
+              ${ui.loginTab === 'signup' ? 'Create Restaurant Account' : `${portal.icon} ${Store.esc(portal.heading)}`}
+            </h2>
+            <p class="small muted" style="margin:0 0 14px;">
+              ${ui.loginTab === 'signup'
+                ? 'A Unique Restaurant ID will be generated for your restaurant so you can sign in with it anytime.'
+                : Store.esc(portal.sub)}
+            </p>
 
-          ${isConnecting
-            ? `<div class="card" style="padding:20px;text-align:center;"><span class="badge badge-amber">Connecting to Supabase Auth…</span></div>`
-            : cs.mode === 'cloud'
-              ? cs.wrongRestaurant
-                ? `<div class="alerts-banner" style="background:var(--danger-soft);border-color:#fca5a5;margin:0 0 14px;">
-                    <div class="fw-700 small" style="color:var(--danger);">🔒 Wrong Restaurant Portal</div>
-                    <div class="xs muted" style="margin-top:4px;">Your account (<strong>${Store.esc(cs.user?.email || '')}</strong>) belongs to <strong>${Store.esc(cs.myRestaurantSlug || 'another restaurant')}</strong> and cannot access <strong>${Store.esc(cs.restaurant?.name || cs.restaurantSlug)}</strong>.</div>
+            ${ui.loginError ? `<div class="alerts-banner" style="margin:0 0 14px;padding:10px 12px;"><span class="small fw-600" style="color:var(--danger);">${Store.esc(ui.loginError)}</span></div>` : ''}
+            ${ui.loginNotice ? `<div class="card" style="margin:0 0 14px;padding:10px 12px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="small fw-600" style="color:var(--sage);">${Store.esc(ui.loginNotice)}</span></div>` : ''}
+
+            ${isConnecting
+              ? `<div class="card" style="padding:20px;text-align:center;"><span class="badge badge-amber">Connecting to Supabase Auth…</span></div>`
+              : cs.mode === 'cloud'
+                ? cs.wrongRestaurant
+                  ? `<div class="alerts-banner" style="background:var(--danger-soft);border-color:#fca5a5;margin:0 0 14px;">
+                      <div class="fw-700 small" style="color:var(--danger);">🔒 Wrong Restaurant Portal</div>
+                      <div class="xs muted" style="margin-top:4px;">Your account (<strong>${Store.esc(cs.user?.email || '')}</strong>) belongs to <strong>${Store.esc(cs.myRestaurantSlug || 'another restaurant')}</strong> and cannot access <strong>${Store.esc(cs.restaurant?.name || cs.restaurantSlug)}</strong>.</div>
+                    </div>
+                    ${cs.myRestaurantSlug ? `<button type="button" class="btn btn-primary btn-lg" style="width:100%;margin-bottom:8px;" id="lock-go-my-rest">← Go to My Restaurant</button>` : ''}
+                    <button type="button" class="btn btn-outline btn-sm" style="width:100%;" id="lock-signout-btn">Sign Out</button>`
+                  : isSignedInNonStaff
+                  ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
+                      <div class="fw-700 small" style="color:var(--amber);">⏳ Waiting for Access</div>
+                      <div class="xs muted" style="margin-top:4px;">The account <strong>${Store.esc(cs.user?.email || '')}</strong> is not linked to a restaurant yet.</div>
+                    </div>
+                    <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-signout-btn">Sign Out &amp; Back to Login</button>`
+                  : ui.loginTab === 'signup'
+                    ? `<form id="lock-signup-form" class="flex-col gap-3">
+                        <div class="field">
+                          <label for="su-rest-name">Restaurant Name</label>
+                          <input id="su-rest-name" class="input" type="text" name="restaurantName" placeholder="e.g., Cafe Blue" required />
+                        </div>
+                        <div class="field">
+                          <label for="su-name">Owner Full Name</label>
+                          <input id="su-name" class="input" type="text" name="ownerName" placeholder="e.g., Rahul Sharma" required />
+                        </div>
+                        <div class="field">
+                          <label for="su-email">Owner Email Address</label>
+                          <input id="su-email" class="input" type="email" name="email" placeholder="owner@yourrestaurant.com" required autocomplete="email" />
+                          <div class="xs muted">Used for password recovery. After signup, you'll log in with your <strong>Unique Restaurant ID</strong>.</div>
+                        </div>
+                        <div class="field">
+                          <label for="su-password">Create Password</label>
+                          <div class="pw-wrap">
+                            <input id="su-password" class="input" type="password" name="password" minlength="6" placeholder="At least 6 characters" required autocomplete="new-password" />
+                            <button type="button" class="pw-toggle" id="su-pw-toggle" aria-label="Show password">Show</button>
+                          </div>
+                        </div>
+                        <div class="field">
+                          <label for="su-confirm">Confirm Password</label>
+                          <input id="su-confirm" class="input" type="password" name="confirm" minlength="6" placeholder="Re-enter password" required autocomplete="new-password" />
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Create Restaurant Account →</button>
+                      </form>
+                      <p class="xs muted" style="margin:12px 0 0;text-align:center;">Already have a Restaurant ID? <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signin" style="padding:0 4px;color:var(--accent);">Sign in here</button></p>`
+                    : portalKey === 'platform'
+                      ? `<form id="lock-login-form" class="flex-col gap-3">
+                          <div class="field">
+                            <label for="lock-email">Platform Admin Email</label>
+                            <input id="lock-email" class="input" type="email" name="email" placeholder="admin@platform.com" required autocomplete="username" />
+                          </div>
+                          <div class="field">
+                            <div class="flex items-center justify-between">
+                              <label for="lock-password">Password</label>
+                              <button type="button" class="btn btn-ghost btn-sm" id="lock-forgot-btn" style="padding:2px 6px;font-size:0.76rem;color:var(--accent);">Forgot password?</button>
+                            </div>
+                            <div class="pw-wrap">
+                              <input id="lock-password" class="input" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
+                              <button type="button" class="pw-toggle" id="lock-pw-toggle" aria-label="Show password">Show</button>
+                            </div>
+                          </div>
+                          <button type="submit" class="btn btn-dark btn-lg" style="width:100%;margin-top:6px;">${Store.esc(portal.btnLabel)}</button>
+                        </form>
+                        <p class="xs muted" style="margin:12px 0 0;text-align:center;">Master platform access only. Restaurant owners should select <strong>Restaurant Login</strong>.</p>`
+                      : `<form id="lock-login-form" class="flex-col gap-3">
+                          <div class="field">
+                            <label for="lock-rest-id">Unique Restaurant ID</label>
+                            <input id="lock-rest-id" class="input mono" type="text" name="restaurantCode" value="${Store.esc(ui.loginRestaurantId)}" placeholder="GRL-1001" required autocomplete="username" style="text-transform:uppercase;letter-spacing:0.06em;font-weight:700;" />
+                            <div class="xs muted">Received when your restaurant account was created.</div>
+                          </div>
+                          <div class="field">
+                            <label for="lock-password">Password</label>
+                            <div class="pw-wrap">
+                              <input id="lock-password" class="input" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
+                              <button type="button" class="pw-toggle" id="lock-pw-toggle" aria-label="Show password">Show</button>
+                            </div>
+                          </div>
+                          <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">${Store.esc(portal.btnLabel)}</button>
+                        </form>
+                        <p class="xs muted" style="margin:12px 0 0;text-align:center;">New restaurant? <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signup" style="padding:0 4px;color:var(--accent);">Create Restaurant Account</button></p>`
+                : `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
+                    <div class="small fw-600" style="color:var(--amber);">Supabase is not connected on this device yet.</div>
+                    <div class="xs muted" style="margin-top:4px;">Connect your Supabase project to enable sign-in.</div>
                   </div>
-                  ${cs.myRestaurantSlug ? `<button type="button" class="btn btn-primary btn-lg" style="width:100%;margin-bottom:8px;" id="lock-go-my-rest">← Go to My Restaurant</button>` : ''}
-                  <button type="button" class="btn btn-outline btn-sm" style="width:100%;" id="lock-signout-btn">Sign Out</button>`
-                : isSignedInNonStaff
-                ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
-                    <div class="fw-700 small" style="color:var(--amber);">⏳ Waiting for Admin Approval</div>
-                    <div class="xs muted" style="margin-top:4px;">Your request for <strong>${Store.esc(cs.user?.email || 'this account')}</strong> is pending review by the Restaurant Admin. Once approved inside Settings, you can sign in right here — no email confirmation needed.</div>
-                  </div>
-                  <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-signout-btn">Sign Out &amp; Back to Login</button>`
-                : ui.loginTab === 'signup'
-                  ? `<form id="lock-signup-form" class="flex-col gap-3">
-                      <div class="field">
-                        <label for="su-name">Full Name</label>
-                        <input id="su-name" class="input" type="text" name="displayName" placeholder="e.g., Rahul Sharma" required />
-                      </div>
-                      <div class="field">
-                        <label for="su-email">Email Address</label>
-                        <input id="su-email" class="input" type="email" name="email" placeholder="${Store.esc(portal.placeholder)}" required autocomplete="email" />
-                      </div>
-                      <div class="field">
-                        <label for="su-role">Request Access As</label>
-                        <select id="su-role" class="select" name="requestedRole">
-                          <option value="owner" ${portal.defaultReqRole === 'owner' ? 'selected' : ''}>Restaurant Owner (Client Owner — This Restaurant)</option>
-                          <option value="kitchen" ${portal.defaultReqRole === 'kitchen' ? 'selected' : ''}>Client Staff (Kitchen Orders &amp; Alerts)</option>
-                        </select>
-                      </div>
-                      <div class="field">
-                        <label for="su-password">Password</label>
-                        <div class="pw-wrap">
-                          <input id="su-password" class="input" type="password" name="password" minlength="6" placeholder="At least 6 characters" required autocomplete="new-password" />
-                          <button type="button" class="pw-toggle" id="su-pw-toggle" aria-label="Show password">Show</button>
-                        </div>
-                      </div>
-                      <div class="field">
-                        <label for="su-confirm">Confirm Password</label>
-                        <input id="su-confirm" class="input" type="password" name="confirm" minlength="6" placeholder="Re-enter password" required autocomplete="new-password" />
-                      </div>
-                      <button type="submit" class="btn btn-primary btn-lg" style="width:100%;margin-top:6px;">Send Approval Request →</button>
-                    </form>
-                    <p class="xs muted" style="margin:12px 0 0;text-align:center;">Already approved? <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signin" style="padding:0 4px;color:var(--accent);">Sign in here</button></p>`
-                  : `<form id="lock-login-form" class="flex-col gap-3">
-                      <div class="field">
-                        <label for="lock-email">Email Address</label>
-                        <input id="lock-email" class="input" type="email" name="email" placeholder="${Store.esc(portal.placeholder)}" required autocomplete="username" />
-                      </div>
-                      <div class="field">
-                        <div class="flex items-center justify-between">
-                          <label for="lock-password">Password</label>
-                          <button type="button" class="btn btn-ghost btn-sm" id="lock-forgot-btn" style="padding:2px 6px;font-size:0.76rem;color:var(--accent);">Forgot password?</button>
-                        </div>
-                        <div class="pw-wrap">
-                          <input id="lock-password" class="input" type="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
-                          <button type="button" class="pw-toggle" id="lock-pw-toggle" aria-label="Show password">Show</button>
-                        </div>
-                      </div>
-                      <button type="submit" class="btn ${portalKey === 'platform' ? 'btn-dark' : 'btn-primary'} btn-lg" style="width:100%;margin-top:6px;">
-                        ${Store.esc(portal.btnLabel)}
-                      </button>
-                    </form>
-                    ${portal.allowSignup
-                      ? `<p class="xs muted" style="margin:12px 0 0;text-align:center;">${portalKey === 'client' ? 'New restaurant owner?' : 'New staff member?'} <button type="button" class="btn btn-ghost btn-sm" data-auth-tab="signup" style="padding:0 4px;color:var(--accent);">Create an account</button></p>`
-                      : `<p class="xs muted" style="margin:12px 0 0;text-align:center;">Master platform access only. Clients &amp; staff should choose their tab above.</p>`
-                    }`
-              : `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
-                  <div class="small fw-600" style="color:var(--amber);">Supabase is not connected on this device yet.</div>
-                  <div class="xs muted" style="margin-top:4px;">Connect your Supabase project to enable sign-in.</div>
-                </div>
-                <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-open-config">Configure Supabase</button>`
-          }
+                  <button type="button" class="btn btn-dark btn-lg" style="width:100%;" id="lock-open-config">Configure Supabase</button>`
+            }
+          `}
         </div>
       </section>
     `;
@@ -512,6 +529,38 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       });
     }
 
+    const copyCreatedBtn = mainEl.querySelector('#btn-copy-created-id');
+    if (copyCreatedBtn && ui.createdRestaurant) {
+      copyCreatedBtn.addEventListener('click', () => {
+        const code = ui.createdRestaurant.restaurantCode;
+        navigator.clipboard?.writeText(code)
+          .then(() => toast(`Copied Restaurant ID: ${code}`, 'sage'))
+          .catch(() => toast(`Restaurant ID: ${code}`));
+      });
+    }
+
+    const enterNewBtn = mainEl.querySelector('#btn-enter-new-rest');
+    if (enterNewBtn && ui.createdRestaurant) {
+      enterNewBtn.addEventListener('click', () => {
+        const slug = ui.createdRestaurant.slug;
+        ui.createdRestaurant = null;
+        ui.redirectAfterLogin = null;
+        global.CloudSync.switchRestaurant(slug, '#/admin');
+      });
+    }
+
+    const gotoIdLoginBtn = mainEl.querySelector('#btn-goto-id-login');
+    if (gotoIdLoginBtn && ui.createdRestaurant) {
+      gotoIdLoginBtn.addEventListener('click', () => {
+        ui.loginRestaurantId = ui.createdRestaurant.restaurantCode;
+        ui.loginRoleHint = 'restaurant';
+        ui.loginTab = 'signin';
+        ui.createdRestaurant = null;
+        ui.loginNotice = `Enter your password to sign in with ${ui.loginRestaurantId}.`;
+        renderStaffLoginPage(mainEl, cs, route);
+      });
+    }
+
     const signupForm = mainEl.querySelector('#lock-signup-form');
     if (signupForm) {
       signupForm.addEventListener('submit', async (e) => {
@@ -519,11 +568,17 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         ui.loginError = '';
         ui.loginNotice = '';
         const fd = new FormData(signupForm);
-        const displayName = String(fd.get('displayName') || '').trim();
+        const restaurantName = String(fd.get('restaurantName') || '').trim();
+        const ownerName = String(fd.get('ownerName') || '').trim();
         const email = String(fd.get('email') || '').trim();
         const password = String(fd.get('password') || '');
         const confirm = String(fd.get('confirm') || '');
 
+        if (restaurantName.length < 2) {
+          ui.loginError = 'Enter a valid restaurant name.';
+          renderStaffLoginPage(mainEl, cs, route);
+          return;
+        }
         if (password.length < 6) {
           ui.loginError = 'Password must be at least 6 characters.';
           renderStaffLoginPage(mainEl, cs, route);
@@ -538,18 +593,20 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         const btn = signupForm.querySelector('button[type="submit"]');
         try {
           btn.disabled = true;
-          btn.textContent = 'Sending request…';
-          const requestedRole = String(fd.get('requestedRole') || 'kitchen');
-          const res = await global.CloudSync.registerStaffAccount(email, password, displayName, requestedRole);
-          if (res && !res.session) {
-            ui.loginTab = 'signin';
-            ui.loginNotice = `✓ Request sent for ${email}! No email confirmation needed — once the Restaurant Admin approves your request in Settings, sign in right here.`;
-            renderStaffLoginPage(mainEl, cs, route);
-          } else {
-            toast('Request sent! Waiting for Admin approval in Settings.', 'sage');
-          }
+          btn.textContent = 'Creating restaurant…';
+          const created = await global.CloudSync.registerClientRestaurant({
+            restaurantName,
+            ownerName,
+            email,
+            password
+          });
+          ui.createdRestaurant = created;
+          ui.loginRestaurantId = created.restaurantCode;
+          ui.loginTab = 'signin';
+          toast(`Restaurant created! Your ID: ${created.restaurantCode}`, 'sage');
+          renderStaffLoginPage(mainEl, global.CloudSync.getStatus(), route);
         } catch (err) {
-          ui.loginError = err?.message || 'Could not submit staff request.';
+          ui.loginError = err?.message || 'Could not create restaurant account.';
           renderStaffLoginPage(mainEl, cs, route);
         }
       });
@@ -599,10 +656,17 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         try {
           btn.disabled = true;
           btn.textContent = 'Signing in…';
-          await global.CloudSync.signInStaff(String(fd.get('email') || ''), String(fd.get('password') || ''));
-          toast('Signed in — opening portal…', 'sage');
+          if (portalKey === 'restaurant') {
+            const restCode = String(fd.get('restaurantCode') || '').trim().toUpperCase();
+            ui.loginRestaurantId = restCode;
+            const info = await global.CloudSync.signInRestaurantByCode(restCode, String(fd.get('password') || ''));
+            toast(`Signed in to ${info.name || restCode}!`, 'sage');
+          } else {
+            await global.CloudSync.signInStaff(String(fd.get('email') || ''), String(fd.get('password') || ''));
+            toast('Signed in — opening Platform Admin…', 'sage');
+          }
         } catch (err) {
-          ui.loginError = err?.message || 'Invalid email or password.';
+          ui.loginError = err?.message || 'Invalid credentials.';
           btn.disabled = false;
           btn.textContent = portal.btnLabel;
           renderStaffLoginPage(mainEl, cs, route);
@@ -829,8 +893,8 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       ui.redirectAfterLogin = '#/superadmin';
     }
 
-    // Auto-redirect after sign-in on #/login (enforcing real Supabase role separation)
-    if (isLoginRoute && isStaffAuthed) {
+    // Auto-redirect after sign-in on #/login (wait if showing newly generated Restaurant ID card!)
+    if (isLoginRoute && isStaffAuthed && !ui.createdRestaurant) {
       let target = ui.redirectAfterLogin;
       if (!target) {
         if (ui.loginRoleHint === 'platform') {
@@ -843,15 +907,8 @@ on conflict (user_id) do update set role = 'admin';</textarea>
             target = '#/kitchen';
             toast('Not a Platform Admin — opened Kitchen Board.', 'accent');
           }
-        } else if (ui.loginRoleHint === 'client') {
-          if (isAdminAuthed) {
-            target = '#/admin';
-          } else {
-            target = '#/kitchen';
-            toast('Staff account detected — opened Kitchen Board.', 'accent');
-          }
         } else {
-          target = '#/kitchen';
+          target = isAdminAuthed ? '#/admin' : '#/kitchen';
         }
       }
       ui.redirectAfterLogin = null;
@@ -877,7 +934,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       brandSub.textContent = isGuest
         ? 'Dine-In Table Menu'
         : staffLocked
-          ? 'Owner, Staff & Admin Login'
+          ? 'Platform Admin & Restaurant Login'
           : isSuperAdmin
             ? '⚡ Platform Admin'
             : isAdminAuthed
