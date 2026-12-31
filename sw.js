@@ -3,7 +3,7 @@
  * Network-first for app shell so updates arrive immediately while keeping
  * offline fallback smooth. Never caches Supabase/Auth/external API calls.
  */
-const CACHE_NAME = 'tableqr-shell-v11';
+const CACHE_NAME = 'tableqr-shell-v12';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ const SHELL_ASSETS = [
   './js/tables.js',
   './js/kitchen.js',
   './js/admin.js',
+  './js/superadmin.js',
   './js/motion.js',
   './js/app.js'
 ];
