@@ -40,6 +40,7 @@
     projectId: '',
     restaurantSlug: detectInitialSlug(),
     restaurant: { id: DEFAULT_RESTAURANT_ID, slug: DEFAULT_SLUG, name: 'GRILL AROMA', status: 'active', plan: 'enterprise' },
+    restaurantCode: '',
     restaurantNotFound: false,
     isSuperAdmin: false,
     myRestaurantSlug: '',
@@ -47,7 +48,8 @@
     restaurantsList: [], // Populated only for Super Admin
     user: null,         // { uid, email, isAnonymous }
     staff: null,        // { uid, email, role, displayName, restaurantId } | null
-    staffList: [],      // Populated only for Admin users
+    staffList: [],      // Populated only for Admin users (Auth-linked accounts)
+    teamList: [],       // Staff added directly by Owner in Settings (public.restaurant_team)
     staffRequests: [],  // Pending staff approval requests (Admin only)
     feedbackList: [],   // Admin-only customer ratings & comments
     popularDishIds: [], // Top ordered dish IDs (#6)
@@ -539,10 +541,14 @@
         patch.tables = tblRows.map(fromTableRow);
       }
       if (isManager()) {
+        await fetchRestaurantCode();
+        await fetchTeamList();
         await fetchStaffList();
         await fetchStaffRequests();
         await fetchFeedback();
       } else {
+        status.restaurantCode = '';
+        status.teamList = [];
         status.staffList = [];
         status.staffRequests = [];
         status.feedbackList = [];
@@ -1041,11 +1047,180 @@
     await loadAll();
   }
 
+  async function fetchRestaurantCode() {
+    if (!supabase || !isManager()) {
+      status.restaurantCode = '';
+      return '';
+    }
+    const { data, error } = await supabase.rpc('get_restaurant_code_for_admin', {
+      p_restaurant_id: currentRestaurantId()
+    });
+    if (!error && typeof data === 'string') {
+      status.restaurantCode = data;
+    }
+    return status.restaurantCode;
+  }
+
+  async function fetchTeamList() {
+    if (!supabase || !isManager()) {
+      status.teamList = [];
+      return [];
+    }
+    const { data, error } = await supabase
+      .from('restaurant_team')
+      .select('id, name, role, phone, email, shift, active, created_at')
+      .eq('restaurant_id', currentRestaurantId())
+      .order('created_at', { ascending: false });
+    if (!error && Array.isArray(data)) {
+      const next = data.map((r) => ({
+        id: r.id,
+        name: r.name,
+        role: r.role || 'Kitchen Staff',
+        phone: r.phone || '',
+        email: r.email || '',
+        shift: r.shift || '',
+        active: r.active !== false,
+        createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
+      }));
+      const changed = JSON.stringify(next) !== JSON.stringify(status.teamList || []);
+      status.teamList = next;
+      if (changed) emitStatus();
+    }
+    return status.teamList;
+  }
+
+  async function addTeamMember({ name, role, phone, email, shift }) {
+    if (!supabase || !isManager()) {
+      throw new Error('Only Restaurant Owner or Platform Admin can add staff.');
+    }
+    const cleanName = String(name || '').trim();
+    if (!cleanName) throw new Error('Staff name is required.');
+    const { error } = await supabase.from('restaurant_team').insert({
+      restaurant_id: currentRestaurantId(),
+      name: cleanName,
+      role: String(role || 'Kitchen Staff').trim(),
+      phone: String(phone || '').trim(),
+      email: String(email || '').trim().toLowerCase(),
+      shift: String(shift || '').trim(),
+      active: true
+    });
+    if (error) throw error;
+    await fetchTeamList();
+  }
+
+  async function updateTeamMember(id, patch) {
+    if (!supabase || !isManager()) {
+      throw new Error('Only Restaurant Owner or Platform Admin can update staff.');
+    }
+    const dbPatch = {};
+    if (patch.name != null) dbPatch.name = String(patch.name).trim();
+    if (patch.role != null) dbPatch.role = String(patch.role).trim();
+    if (patch.phone != null) dbPatch.phone = String(patch.phone).trim();
+    if (patch.email != null) dbPatch.email = String(patch.email).trim().toLowerCase();
+    if (patch.shift != null) dbPatch.shift = String(patch.shift).trim();
+    if (patch.active != null) dbPatch.active = Boolean(patch.active);
+    const { error } = await supabase.from('restaurant_team').update(dbPatch).eq('id', id);
+    if (error) throw error;
+    await fetchTeamList();
+  }
+
+  async function removeTeamMember(id) {
+    if (!supabase || !isManager()) {
+      throw new Error('Only Restaurant Owner or Platform Admin can remove staff.');
+    }
+    const { error } = await supabase.from('restaurant_team').delete().eq('id', id);
+    if (error) throw error;
+    await fetchTeamList();
+  }
+
   async function signInStaff(email, password) {
     if (!supabase) throw new Error('Connect Supabase first.');
     lastUidHandled = null;
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     if (error) throw error;
+  }
+
+  async function signInRestaurantByCode(restaurantCode, password) {
+    if (!supabase) throw new Error('Connect Supabase first.');
+    const cleanCode = String(restaurantCode || '').trim().toUpperCase();
+    if (cleanCode.length < 5) {
+      throw new Error('Enter your valid Unique Restaurant ID (e.g., GRL-1001).');
+    }
+    const { data, error } = await supabase.rpc('get_restaurant_login_info', { p_code: cleanCode });
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : null;
+    if (!row || !row.login_email) {
+      throw new Error(`Restaurant ID "${cleanCode}" not found. Check your ID and try again.`);
+    }
+    // Switch active tenant slug before handling the session so owner opens their own restaurant
+    status.restaurantSlug = row.slug || DEFAULT_SLUG;
+    try { sessionStorage.setItem('tableqr_active_slug', status.restaurantSlug); } catch (_) {}
+    lastUidHandled = null;
+    const { error: authErr } = await supabase.auth.signInWithPassword({
+      email: row.login_email,
+      password
+    });
+    if (authErr) throw authErr;
+    return { slug: row.slug, name: row.name, code: cleanCode };
+  }
+
+  async function registerClientRestaurant({ restaurantName, ownerName, email, password }) {
+    if (!supabase) throw new Error('Connect Supabase first.');
+    const cleanName = String(restaurantName || '').trim();
+    const cleanOwner = String(ownerName || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (cleanName.length < 2) throw new Error('Enter a valid restaurant name.');
+    if (!cleanEmail || !cleanEmail.includes('@')) throw new Error('Enter a valid owner email address.');
+    if (!password || password.length < 6) throw new Error('Password must be at least 6 characters.');
+
+    lastUidHandled = null;
+    const { data, error } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password,
+      options: {
+        data: {
+          display_name: cleanOwner || `${cleanName} Owner`,
+          restaurant_name: cleanName
+        }
+      }
+    });
+    if (error) throw error;
+    const userId = data?.user?.id;
+    if (!userId) {
+      throw new Error('Could not create account. Please try again with a different email.');
+    }
+
+    const { data: regData, error: regErr } = await supabase.rpc('register_client_restaurant', {
+      p_user_id: userId,
+      p_email: cleanEmail,
+      p_owner_name: cleanOwner || `${cleanName} Owner`,
+      p_restaurant_name: cleanName,
+      p_starter_tables: 4
+    });
+    if (regErr) throw regErr;
+    const created = Array.isArray(regData) ? regData[0] : null;
+    if (!created || !created.restaurant_code) {
+      throw new Error('Restaurant created, but could not retrieve Unique Restaurant ID.');
+    }
+
+    status.restaurantSlug = created.slug;
+    try { sessionStorage.setItem('tableqr_active_slug', created.slug); } catch (_) {}
+
+    // Auto-sign in cleanly if signUp didn't return an active session (e.g., email confirm setting)
+    let signedIn = Boolean(data?.session);
+    if (!signedIn) {
+      const { error: siErr } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+      if (!siErr) signedIn = true;
+    }
+
+    return {
+      id: created.id,
+      slug: created.slug,
+      name: created.name,
+      restaurantCode: created.restaurant_code,
+      email: cleanEmail,
+      signedIn
+    };
   }
 
   async function registerStaffAccount(email, password, displayName, requestedRole = 'kitchen') {
@@ -1158,6 +1333,7 @@
         id: r.id,
         slug: r.slug,
         name: r.name,
+        restaurantCode: r.restaurant_code || '',
         ownerEmail: r.owner_email || '',
         plan: r.plan || 'pro',
         status: r.status || 'active',
@@ -1241,6 +1417,11 @@
     submitFeedback,
     deleteFeedback,
     fetchStaffList,
+    fetchTeamList,
+    addTeamMember,
+    updateTeamMember,
+    removeTeamMember,
+    fetchRestaurantCode,
     fetchStaffRequests,
     approveStaffRequest,
     rejectStaffRequest,
@@ -1250,6 +1431,8 @@
     uploadDishImage,
     uploadBrandingLogo,
     signInStaff,
+    signInRestaurantByCode,
+    registerClientRestaurant,
     registerStaffAccount,
     resetStaffPassword,
     updateStaffPassword,
