@@ -36,6 +36,66 @@
   let publicTableCache = {};
   let initialOrdersLoaded = false;
   let initialAlertsLoaded = false;
+  let fastAlertPollTimer = null;
+  let alertReminderTimer = null;
+  let lastSeenAlertIds = new Set();
+
+  function notifyStaffForAlertRow(row) {
+    if (!row) return;
+    const icon = row.type === 'water' ? '💧' : row.type === 'bill' ? '🧾' : '🔔';
+    const label = row.type === 'water' ? 'requested water' : row.type === 'bill' ? 'requested the bill' : 'called a waiter';
+    const title = `${icon} ${row.table_name || row.table_code || 'Table'} ${label}!`;
+    Store.playChime('alert');
+    try { if (navigator.vibrate) navigator.vibrate([220, 90, 220, 90, 220]); } catch (_) {}
+    if (global.App && global.App.toast) global.App.toast(title, 'accent');
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(`${Store.getState().settings.restaurantName || 'Restaurant'}`, {
+          body: row.message ? `${title} — ${row.message}` : title
+        });
+      }
+    } catch (_) {}
+  }
+
+  async function fetchAlertsFast() {
+    if (!supabase || !status.user) return;
+    const isStaff = Boolean(status.staff);
+    const { data: alRows, error } = await supabase
+      .from('restaurant_service_alerts')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(80);
+    if (error || !Array.isArray(alRows)) return;
+
+    const freshActive = alRows.filter((r) => !r.resolved && !lastSeenAlertIds.has(r.id));
+    if (initialAlertsLoaded && isStaff && freshActive.length > 0) {
+      notifyStaffForAlertRow(freshActive[0]);
+    }
+    lastSeenAlertIds = new Set(alRows.filter((r) => !r.resolved).map((r) => r.id));
+    initialAlertsLoaded = true;
+    Store.hydrateFromCloud({ alerts: alRows.map(fromAlertRow) }, 'cloud-alerts');
+  }
+
+  function startAlertTimers() {
+    if (fastAlertPollTimer) clearInterval(fastAlertPollTimer);
+    if (alertReminderTimer) clearInterval(alertReminderTimer);
+
+    // Lightweight 5s fast alert sync (catches dropped mobile WebSockets immediately)
+    fastAlertPollTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (supabase && status.user) fetchAlertsFast().catch(() => {});
+    }, 5000);
+
+    // 8s repeating chime reminder for staff while any waiter/water/bill request is unanswered
+    alertReminderTimer = setInterval(() => {
+      if (!status.staff) return;
+      const open = Store.getState().alerts.filter((a) => !a.resolved);
+      if (!open.length) return;
+      if (!Store.getState().settings.soundEnabled) return;
+      Store.playChime('alert');
+      try { if (navigator.vibrate) navigator.vibrate([160, 80, 160]); } catch (_) {}
+    }, 8000);
+  }
 
   const statusListeners = new Set();
   function emitStatus() {
@@ -195,6 +255,8 @@
   });
 
   function clearChannels() {
+    if (fastAlertPollTimer) { clearInterval(fastAlertPollTimer); fastAlertPollTimer = null; }
+    if (alertReminderTimer) { clearInterval(alertReminderTimer); alertReminderTimer = null; }
     if (!supabase) return;
     for (const ch of realtimeChannels) {
       try { supabase.removeChannel(ch); } catch (_) {}
@@ -202,6 +264,7 @@
     realtimeChannels = [];
     initialOrdersLoaded = false;
     initialAlertsLoaded = false;
+    lastSeenAlertIds = new Set();
   }
 
   async function init() {
@@ -384,6 +447,7 @@
       .select('*')
       .order('created_at', { ascending: false });
     if (Array.isArray(alRows)) {
+      lastSeenAlertIds = new Set(alRows.filter((r) => !r.resolved).map((r) => r.id));
       initialAlertsLoaded = true;
       Store.hydrateFromCloud({ alerts: alRows.map(fromAlertRow) }, 'cloud-alerts');
     }
@@ -427,11 +491,17 @@
         if (status.staff?.role === 'admin') await fetchFeedback();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_service_alerts' }, async (payload) => {
-        await loadAll();
+        // Alert IMMEDIATELY before waiting on network round-trips!
         if (payload.eventType === 'INSERT' && isStaff && initialAlertsLoaded) {
-          Store.playChime('alert');
-          if (global.App && global.App.toast) global.App.toast('New table service request!', 'accent');
+          if (payload.new?.id) lastSeenAlertIds.add(payload.new.id);
+          notifyStaffForAlertRow(payload.new);
+        } else if (payload.eventType === 'UPDATE' && !isStaff && payload.new?.resolved === true && payload.old?.resolved === false) {
+          if (global.App && global.App.toast) {
+            const lbl = payload.new.type === 'water' ? 'water request' : payload.new.type === 'bill' ? 'bill request' : 'waiter call';
+            global.App.toast(`✓ Staff received your ${lbl} and is on the way!`, 'sage');
+          }
         }
+        await fetchAlertsFast();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_staff_requests' }, async (payload) => {
         if (status.staff?.role === 'admin') {
@@ -444,6 +514,7 @@
       .subscribe();
 
     realtimeChannels.push(ch);
+    startAlertTimers();
   }
 
   async function fetchStaffRequests() {
@@ -769,6 +840,16 @@
 
     async resolveAlert(alertId) {
       const { error } = await supabase.from('restaurant_service_alerts').update({ resolved: true }).eq('id', alertId);
+      if (error) throw error;
+    },
+
+    async resolveAlertsForTableType(tableId, type) {
+      const { error } = await supabase
+        .from('restaurant_service_alerts')
+        .update({ resolved: true })
+        .eq('table_id', tableId)
+        .eq('type', type)
+        .eq('resolved', false);
       if (error) throw error;
     }
   };
