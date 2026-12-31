@@ -9,13 +9,42 @@
   const CONFIG_STORAGE_KEY = 'tableqr_supabase_config_v1';
   const CDN_URL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
+  const DEFAULT_SLUG = 'grill-aroma';
+  const DEFAULT_RESTAURANT_ID = '00000000-0000-0000-0000-000000000001';
+
+  function detectInitialSlug() {
+    try {
+      const qs = new URLSearchParams(window.location.search || '');
+      const fromQuery = (qs.get('r') || qs.get('restaurant') || '').trim().toLowerCase();
+      if (fromQuery) {
+        sessionStorage.setItem('tableqr_active_slug', fromQuery);
+        return fromQuery;
+      }
+      const h = window.location.hash || '';
+      const m = h.match(/^#\/r\/([a-z0-9-]+)/i);
+      if (m && m[1]) {
+        const s = m[1].toLowerCase();
+        sessionStorage.setItem('tableqr_active_slug', s);
+        return s;
+      }
+      const saved = (sessionStorage.getItem('tableqr_active_slug') || '').trim().toLowerCase();
+      if (saved) return saved;
+    } catch (_) {}
+    return DEFAULT_SLUG;
+  }
+
   const status = {
     provider: 'supabase',
     mode: 'local', // 'local' | 'connecting' | 'cloud' | 'error'
     error: '',
     projectId: '',
+    restaurantSlug: detectInitialSlug(),
+    restaurant: { id: DEFAULT_RESTAURANT_ID, slug: DEFAULT_SLUG, name: 'GRILL AROMA', status: 'active', plan: 'enterprise' },
+    restaurantNotFound: false,
+    isSuperAdmin: false,
+    restaurantsList: [], // Populated only for Super Admin
     user: null,         // { uid, email, isAnonymous }
-    staff: null,        // { uid, email, role, displayName } | null
+    staff: null,        // { uid, email, role, displayName, restaurantId } | null
     staffList: [],      // Populated only for Admin users
     staffRequests: [],  // Pending staff approval requests (Admin only)
     feedbackList: [],   // Admin-only customer ratings & comments
@@ -25,6 +54,10 @@
     hasMenuData: true,
     hasTableData: true
   };
+
+  function currentRestaurantId() {
+    return status.restaurant?.id || DEFAULT_RESTAURANT_ID;
+  }
 
   // Detect Supabase recovery link BEFORE the SDK clears the URL hash
   if (typeof window !== 'undefined' && /type=recovery\b/i.test(window.location.hash + window.location.search)) {
@@ -62,9 +95,11 @@
   async function fetchAlertsFast() {
     if (!supabase || !status.user) return;
     const isStaff = Boolean(status.staff);
+    const rid = currentRestaurantId();
     const { data: alRows, error } = await supabase
       .from('restaurant_service_alerts')
       .select('*')
+      .eq('restaurant_id', rid)
       .order('created_at', { ascending: false })
       .limit(80);
     if (error || !Array.isArray(alRows)) return;
@@ -84,9 +119,11 @@
 
   async function fetchOrdersFast() {
     if (!supabase || !status.user) return;
+    const rid = currentRestaurantId();
     const { data: ordRows, error } = await supabase
       .from('restaurant_orders')
       .select('*')
+      .eq('restaurant_id', rid)
       .order('created_at', { ascending: false });
     if (error || !Array.isArray(ordRows)) return;
     initialOrdersLoaded = true;
@@ -351,11 +388,31 @@
     }
   }
 
+  async function resolveCurrentRestaurant() {
+    if (!supabase) return null;
+    const slug = status.restaurantSlug || DEFAULT_SLUG;
+    const { data, error } = await supabase.rpc('get_public_restaurant_by_slug', { p_slug: slug });
+    if (!error && Array.isArray(data) && data[0]) {
+      status.restaurant = data[0];
+      status.restaurantNotFound = false;
+      return status.restaurant;
+    }
+    if (slug === DEFAULT_SLUG) {
+      status.restaurant = { id: DEFAULT_RESTAURANT_ID, slug: DEFAULT_SLUG, name: 'GRILL AROMA', status: 'active', plan: 'enterprise' };
+      status.restaurantNotFound = false;
+      return status.restaurant;
+    }
+    status.restaurantNotFound = true;
+    return null;
+  }
+
   let lastUidHandled = null;
   async function handleSession(session) {
+    await resolveCurrentRestaurant();
     if (!session || !session.user) {
       status.user = null;
       status.staff = null;
+      status.isSuperAdmin = false;
       status.staffMissing = false;
       emitStatus();
       return;
@@ -372,21 +429,42 @@
       isAnonymous: isAnon
     };
     status.staff = null;
+    status.isSuperAdmin = false;
     status.staffMissing = false;
 
     if (!isAnon) {
+      const { data: sa } = await supabase
+        .from('restaurant_super_admins')
+        .select('user_id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (sa && sa.user_id) {
+        status.isSuperAdmin = true;
+      }
+
+      const rid = currentRestaurantId();
       const { data: prof } = await supabase
         .from('restaurant_staff')
-        .select('user_id, email, display_name, role')
+        .select('user_id, restaurant_id, email, display_name, role')
         .eq('user_id', user.id)
         .maybeSingle();
 
-      if (prof && (prof.role === 'admin' || prof.role === 'kitchen')) {
+      if (status.isSuperAdmin) {
+        status.staff = {
+          uid: user.id,
+          email: user.email || '',
+          role: 'admin',
+          displayName: prof?.display_name || user.email || 'Super Admin',
+          restaurantId: rid
+        };
+        await fetchAllRestaurants();
+      } else if (prof && prof.restaurant_id === rid && (prof.role === 'admin' || prof.role === 'kitchen')) {
         status.staff = {
           uid: prof.user_id,
           email: prof.email || user.email || '',
           role: prof.role,
-          displayName: prof.display_name || user.email || 'Staff'
+          displayName: prof.display_name || user.email || 'Staff',
+          restaurantId: prof.restaurant_id
         };
       } else {
         status.staffMissing = true;
@@ -403,6 +481,9 @@
 
   async function loadAll() {
     if (!supabase) return;
+    await resolveCurrentRestaurant();
+    if (status.restaurantNotFound) { emitStatus(); return; }
+    const rid = currentRestaurantId();
     const isStaff = Boolean(status.staff);
     const patch = {};
 
@@ -410,7 +491,7 @@
     const { data: cfgRow } = await supabase
       .from('restaurant_config')
       .select('*')
-      .eq('id', 1)
+      .eq('restaurant_id', rid)
       .maybeSingle();
     if (cfgRow) patch.settingsPatch = fromConfigRow(cfgRow);
 
@@ -418,11 +499,12 @@
     const { data: menuRows } = await supabase
       .from('restaurant_menu_items')
       .select('*')
+      .eq('restaurant_id', rid)
       .order('category', { ascending: true })
       .order('name', { ascending: true });
     if (Array.isArray(menuRows)) {
       status.hasMenuData = menuRows.length > 0;
-      if (menuRows.length > 0 || isStaff) patch.menu = menuRows.map(fromMenuRow);
+      patch.menu = menuRows.map(fromMenuRow);
     }
 
     // 3. Tables & Staff Directory (staff sees tables; only Admin sees all staff list)
@@ -430,6 +512,7 @@
       const { data: tblRows } = await supabase
         .from('restaurant_tables')
         .select('*')
+        .eq('restaurant_id', rid)
         .order('code', { ascending: true });
       if (Array.isArray(tblRows)) {
         status.hasTableData = tblRows.length > 0;
@@ -454,6 +537,7 @@
       const { data: ordRows } = await supabase
         .from('restaurant_orders')
         .select('*')
+        .eq('restaurant_id', rid)
         .order('created_at', { ascending: false });
       if (Array.isArray(ordRows)) {
         initialOrdersLoaded = true;
@@ -465,6 +549,7 @@
       const { data: alRows } = await supabase
         .from('restaurant_service_alerts')
         .select('*')
+        .eq('restaurant_id', rid)
         .order('created_at', { ascending: false });
       if (Array.isArray(alRows)) {
         lastSeenAlertIds = new Set(alRows.filter((r) => !r.resolved).map((r) => r.id));
@@ -487,12 +572,28 @@
     clearChannels();
     const isStaff = Boolean(status.staff);
 
+    const rid = currentRestaurantId();
+    const isMyTenant = (p) => {
+      const nRid = p?.new?.restaurant_id;
+      const oRid = p?.old?.restaurant_id;
+      if (!nRid && !oRid) return true;
+      return nRid === rid || oRid === rid;
+    };
+
     const ch = supabase
-      .channel('tableqr-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_config' }, () => loadAll())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_menu_items' }, () => loadAll())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => { if (isStaff) loadAll(); })
+      .channel(`tableqr-live-${rid}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurants' }, async (payload) => {
+        if (payload.new?.id === rid && payload.new?.status) {
+          status.restaurant = { ...status.restaurant, status: payload.new.status, plan: payload.new.plan || status.restaurant.plan };
+          emitStatus();
+        }
+        if (status.isSuperAdmin) await fetchAllRestaurants();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_config' }, (p) => { if (isMyTenant(p)) loadAll(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_menu_items' }, (p) => { if (isMyTenant(p)) loadAll(); })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, (p) => { if (isStaff && isMyTenant(p)) loadAll(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_orders' }, async (payload) => {
+        if (!isMyTenant(payload)) return;
         if (payload.eventType === 'INSERT' && isStaff && initialOrdersLoaded) {
           Store.playChime('order');
           if (global.App && global.App.toast) global.App.toast('New table order arrived in Kitchen!', 'accent');
@@ -514,10 +615,11 @@
         }
         await fetchOrdersFast();
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_feedback' }, async () => {
-        if (status.staff?.role === 'admin') await fetchFeedback();
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_feedback' }, async (p) => {
+        if (status.staff?.role === 'admin' && isMyTenant(p)) await fetchFeedback();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_service_alerts' }, async (payload) => {
+        if (!isMyTenant(payload)) return;
         // Alert IMMEDIATELY before waiting on network round-trips!
         if (payload.eventType === 'INSERT' && isStaff && initialAlertsLoaded) {
           if (payload.new?.id) lastSeenAlertIds.add(payload.new.id);
@@ -531,7 +633,7 @@
         await fetchAlertsFast();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_staff_requests' }, async (payload) => {
-        if (status.staff?.role === 'admin') {
+        if (status.staff?.role === 'admin' && isMyTenant(payload)) {
           await fetchStaffRequests();
           if (payload.eventType === 'INSERT' && global.App && global.App.toast) {
             global.App.toast('New staff approval request received!', 'accent');
@@ -552,6 +654,7 @@
     const { data, error } = await supabase
       .from('restaurant_staff_requests')
       .select('id, user_id, email, display_name, requested_role, status, created_at')
+      .eq('restaurant_id', currentRestaurantId())
       .eq('status', 'pending')
       .order('created_at', { ascending: false });
     if (!error && Array.isArray(data)) {
@@ -599,6 +702,7 @@
   async function submitStaffRequest({ userId, email, displayName, requestedRole }) {
     if (!supabase) throw new Error('Connect Supabase first.');
     const { error } = await supabase.from('restaurant_staff_requests').insert({
+      restaurant_id: currentRestaurantId(),
       user_id: userId || null,
       email: String(email || '').trim().toLowerCase(),
       display_name: String(displayName || '').trim() || 'Staff',
@@ -617,6 +721,7 @@
     const { data, error } = await supabase
       .from('restaurant_staff')
       .select('user_id, email, display_name, role, created_at')
+      .eq('restaurant_id', currentRestaurantId())
       .order('created_at', { ascending: true });
     if (!error && Array.isArray(data)) {
       const next = data.map((r) => ({
@@ -639,6 +744,7 @@
     }
     const { error } = await supabase.from('restaurant_staff').upsert({
       user_id: String(userId || '').trim(),
+      restaurant_id: currentRestaurantId(),
       email: String(email || '').trim().toLowerCase(),
       display_name: String(displayName || '').trim() || 'Staff',
       role: role === 'admin' ? 'admin' : 'kitchen'
@@ -661,7 +767,7 @@
 
   async function fetchPopularDishes() {
     if (!supabase) return [];
-    const { data, error } = await supabase.rpc('get_popular_restaurant_dishes', { p_limit: 3 });
+    const { data, error } = await supabase.rpc('get_popular_restaurant_dishes_v2', { p_restaurant_id: currentRestaurantId(), p_limit: 3 });
     if (!error && Array.isArray(data)) {
       const next = data.map((r) => r.menu_id).filter(Boolean);
       const changed = JSON.stringify(next) !== JSON.stringify(status.popularDishIds || []);
@@ -679,6 +785,7 @@
     const { data, error } = await supabase
       .from('restaurant_feedback')
       .select('id, table_code, rating, comment, created_at')
+      .eq('restaurant_id', currentRestaurantId())
       .order('created_at', { ascending: false })
       .limit(100);
     if (!error && Array.isArray(data)) {
@@ -699,6 +806,7 @@
   async function submitFeedback({ tableCode, rating, comment }) {
     if (!supabase) throw new Error('Connect Supabase first.');
     const row = {
+      restaurant_id: currentRestaurantId(),
       table_code: String(tableCode || 'T-01').toUpperCase(),
       rating: Math.min(5, Math.max(1, Number(rating) || 5)),
       comment: String(comment || '').trim().slice(0, 400)
@@ -719,11 +827,13 @@
   async function fetchPublicTable(tableCode) {
     if (!supabase || !tableCode) return null;
     const code = String(tableCode).trim().toUpperCase();
-    if (publicTableCache[code]) return publicTableCache[code];
-    const { data, error } = await supabase.rpc('get_public_restaurant_table', { p_code: code });
+    const slug = status.restaurantSlug || DEFAULT_SLUG;
+    const cacheKey = `${slug}__${code}`;
+    if (publicTableCache[cacheKey]) return publicTableCache[cacheKey];
+    const { data, error } = await supabase.rpc('get_public_restaurant_table_by_slug', { p_slug: slug, p_code: code });
     if (!error && Array.isArray(data) && data[0]) {
       const t = { ...data[0], tableId: data[0].id };
-      publicTableCache[code] = t;
+      publicTableCache[cacheKey] = t;
       return t;
     }
     return null;
@@ -737,8 +847,8 @@
 
     async saveSettings(settings) {
       const { error } = await supabase.from('restaurant_config').upsert({
-        id: 1,
-        restaurant_name: String(settings.restaurantName || 'Saffron & Ember'),
+        restaurant_id: currentRestaurantId(),
+        restaurant_name: String(settings.restaurantName || 'Restaurant'),
         tagline: String(settings.tagline || ''),
         logo_url: String(settings.logoUrl || ''),
         opening_hours: String(settings.openingHours || 'Open daily 11:30 AM – 11:00 PM'),
@@ -761,13 +871,14 @@
         google_review_url: String(settings.googleReviewUrl || '').trim(),
         base_url: String(settings.baseUrl || ''),
         accent: String(settings.accent || '#c84b31')
-      });
+      }, { onConflict: 'restaurant_id' });
       if (error) throw error;
     },
 
     async saveTable(table) {
       const { error } = await supabase.from('restaurant_tables').upsert({
         id: table.id,
+        restaurant_id: currentRestaurantId(),
         code: String(table.code).toUpperCase(),
         name: table.name,
         zone: table.zone,
@@ -786,7 +897,7 @@
     },
 
     async saveMenuItem(item) {
-      const { error } = await supabase.from('restaurant_menu_items').upsert(toMenuRow(item));
+      const { error } = await supabase.from('restaurant_menu_items').upsert({ ...toMenuRow(item), restaurant_id: currentRestaurantId() });
       if (error) throw error;
     },
 
@@ -801,6 +912,7 @@
       }
       const { error } = await supabase.from('restaurant_orders').insert({
         id: order.id,
+        restaurant_id: currentRestaurantId(),
         table_id: order.tableId,
         table_code: order.tableCode,
         table_name: order.tableName,
@@ -860,6 +972,7 @@
       }
       const { error } = await supabase.from('restaurant_service_alerts').insert({
         id: alert.id,
+        restaurant_id: currentRestaurantId(),
         table_id: alert.tableId,
         table_code: alert.tableCode,
         table_name: alert.tableName,
@@ -1014,12 +1127,72 @@
     return data.publicUrl;
   }
 
+  async function fetchAllRestaurants() {
+    if (!supabase || !status.isSuperAdmin) {
+      status.restaurantsList = [];
+      return [];
+    }
+    const { data, error } = await supabase.rpc('get_saas_restaurants_overview');
+    if (!error && Array.isArray(data)) {
+      status.restaurantsList = data.map((r) => ({
+        id: r.id,
+        slug: r.slug,
+        name: r.name,
+        ownerEmail: r.owner_email || '',
+        plan: r.plan || 'pro',
+        status: r.status || 'active',
+        createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now(),
+        tableCount: Number(r.table_count || 0),
+        menuCount: Number(r.menu_count || 0),
+        orderCount: Number(r.order_count || 0)
+      }));
+      emitStatus();
+    }
+    return status.restaurantsList;
+  }
+
+  async function createRestaurant({ slug, name, ownerEmail, plan, starterTables }) {
+    if (!supabase || !status.isSuperAdmin) throw new Error('Only Super Admin can create restaurants.');
+    const { data, error } = await supabase.rpc('create_saas_restaurant', {
+      p_slug: String(slug || '').trim().toLowerCase(),
+      p_name: String(name || '').trim(),
+      p_owner_email: String(ownerEmail || '').trim().toLowerCase(),
+      p_plan: plan || 'pro',
+      p_starter_tables: Number(starterTables || 4)
+    });
+    if (error) throw error;
+    await fetchAllRestaurants();
+    return data;
+  }
+
+  async function updateRestaurant(id, patch) {
+    if (!supabase || !status.isSuperAdmin) throw new Error('Only Super Admin can update restaurants.');
+    const dbPatch = {};
+    if (patch.status) dbPatch.status = patch.status;
+    if (patch.plan) dbPatch.plan = patch.plan;
+    if (patch.name) dbPatch.name = patch.name;
+    const { error } = await supabase.from('restaurants').update(dbPatch).eq('id', id);
+    if (error) throw error;
+    await fetchAllRestaurants();
+  }
+
+  function switchRestaurant(slug, hash = '#/admin') {
+    const clean = String(slug || DEFAULT_SLUG).trim().toLowerCase();
+    try { sessionStorage.setItem('tableqr_active_slug', clean); } catch (_) {}
+    const qs = clean === DEFAULT_SLUG ? '' : `?r=${encodeURIComponent(clean)}`;
+    window.location.href = `${window.location.pathname}${qs}${hash}`;
+  }
+
   global.CloudSync = {
     init,
     getStatus: () => ({ ...status }),
     getActiveConfig,
     onStatus: (fn) => { statusListeners.add(fn); return () => statusListeners.delete(fn); },
     fetchPublicTable,
+    fetchAllRestaurants,
+    createRestaurant,
+    updateRestaurant,
+    switchRestaurant,
     fetchPopularDishes,
     fetchFeedback,
     submitFeedback,
