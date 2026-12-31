@@ -9,7 +9,7 @@
   function renderKitchen(container) {
     const state = Store.getState();
     const cs = global.CloudSync ? global.CloudSync.getStatus() : { staff: null };
-    const isAdmin = !cs.staff || cs.staff.role === 'admin';
+    const isAdmin = !cs.staff || cs.isSuperAdmin || cs.staff.role === 'owner' || cs.staff.role === 'admin';
     const rawActiveAlerts = state.alerts.filter((a) => !a.resolved);
     // Group repeat pings by (tableId, type) so staff sees one urgent ticket with a 2× / 3× count badge
     const groupedMap = new Map();
