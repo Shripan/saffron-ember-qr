@@ -40,6 +40,7 @@
     if (hash === '#/reset-password' || /type=recovery\b/i.test(hash + window.location.search)) {
       return { view: 'recovery' };
     }
+    if (hash === '#/superadmin') return { view: 'superadmin' };
     if (hash === '#/login') return { view: 'login' };
     if (hash === '#/kitchen') return { view: 'kitchen' };
     if (hash === '#/admin') return { view: 'admin' };
@@ -720,8 +721,20 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
     const isGuest = route.view === 'customer';
     const isLoginRoute = route.view === 'login';
+    const isSuperAdminRoute = route.view === 'superadmin';
+    const isSuperAdmin = Boolean(cs.isSuperAdmin);
     const isStaffAuthed = Boolean(cs.staff && (cs.staff.role === 'admin' || cs.staff.role === 'kitchen'));
     const isAdminAuthed = Boolean(cs.staff && cs.staff.role === 'admin');
+
+    // Super Admin gate
+    if (isSuperAdminRoute && !isSuperAdmin) {
+      if (isStaffAuthed) {
+        toast('Super Admin access required.', 'accent');
+        window.location.hash = isAdminAuthed ? '#/admin' : '#/kitchen';
+        return;
+      }
+      ui.redirectAfterLogin = '#/superadmin';
+    }
 
     // Auto-redirect after staff signs in on #/login
     if (isLoginRoute && isStaffAuthed) {
@@ -837,6 +850,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
           <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">
             Staff Settings ${pendingReqCount > 0 ? `<span class="nav-badge">${pendingReqCount}</span>` : ''}
           </a>
+          ${isSuperAdmin ? `<a href="#/superadmin" class="nav-tab ${route.view === 'superadmin' ? 'active' : ''}">⚡ SaaS Admin</a>` : ''}
         `
         : `
           <a href="${Store.esc(customerHref)}" class="nav-tab">← Menu</a>
@@ -880,7 +894,30 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       return;
     }
 
-    if (route.view === 'customer') CustomerView.render(mainEl, route);
+    // Handle unknown slug or paused SaaS subscription gracefully for diners
+    if (isGuest && cs.mode === 'cloud' && cs.restaurantNotFound) {
+      mainEl.innerHTML = `<div class="empty-state" style="margin-top:40px;">
+        <div style="font-size:2.4rem;margin-bottom:8px;">🍽️</div>
+        <h2 style="font-family:var(--font-display);margin:0 0 6px;">Restaurant not found</h2>
+        <p class="small muted" style="margin:0 0 14px;">We couldn't find a menu for <strong>${Store.esc(cs.restaurantSlug)}</strong>. Please check the QR code on your table.</p>
+        <a href="${Store.esc(window.location.pathname)}" class="btn btn-dark btn-sm">Go Home</a>
+      </div>`;
+      renderCloudModal();
+      return;
+    }
+
+    if (isGuest && cs.mode === 'cloud' && cs.restaurant?.status === 'paused') {
+      mainEl.innerHTML = `<div class="empty-state" style="margin-top:40px;">
+        <div style="font-size:2.4rem;margin-bottom:8px;">⏸️</div>
+        <h2 style="font-family:var(--font-display);margin:0 0 6px;">Service Temporarily Paused</h2>
+        <p class="small muted" style="margin:0;">Online table ordering for <strong>${Store.esc(cs.restaurant.name || state.settings.restaurantName)}</strong> is temporarily paused. Please speak with our staff to place your order.</p>
+      </div>`;
+      renderCloudModal();
+      return;
+    }
+
+    if (route.view === 'superadmin') SuperAdminView.render(mainEl);
+    else if (route.view === 'customer') CustomerView.render(mainEl, route);
     else if (route.view === 'tables') TablesView.render(mainEl);
     else if (route.view === 'kitchen') KitchenView.render(mainEl);
     else if (route.view === 'admin') AdminView.render(mainEl);
