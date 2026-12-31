@@ -580,7 +580,8 @@
 
   function renderFeedbackSection() {
     const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', feedbackList: [] };
-    if (cs.mode === 'cloud' && cs.staff?.role !== 'admin') return '';
+    const isMgr = Boolean(cs.isSuperAdmin || cs.staff?.role === 'owner' || cs.staff?.role === 'admin');
+    if (cs.mode === 'cloud' && !isMgr) return '';
     const list = cs.feedbackList || [];
     const avg = list.length ? (list.reduce((s, f) => s + Number(f.rating || 0), 0) / list.length).toFixed(1) : '—';
     return `
@@ -615,8 +616,9 @@
 
   function renderStaffDirectorySection() {
     const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null, staffList: [], staffRequests: [] };
-    // Strictly Admin-only: hidden from kitchen staff and non-admins
-    if (cs.mode === 'cloud' && cs.staff?.role !== 'admin') return '';
+    const isMgr = Boolean(cs.isSuperAdmin || cs.staff?.role === 'owner' || cs.staff?.role === 'admin');
+    // Strictly Restaurant Owner or Platform Admin: hidden from kitchen staff
+    if (cs.mode === 'cloud' && !isMgr) return '';
 
     const list = cs.mode === 'cloud' ? (cs.staffList || []) : [];
     const requests = cs.mode === 'cloud' ? (cs.staffRequests || []) : [];
@@ -632,13 +634,13 @@
               <div class="flex items-center gap-2 wrap">
                 <strong>${Store.esc(r.displayName)}</strong>
                 <span class="xs muted">${Store.esc(r.email)}</span>
-                <span class="badge ${r.requestedRole === 'admin' ? 'badge-dark' : 'badge-blue'}">Requested: ${r.requestedRole === 'admin' ? 'Admin' : 'Kitchen'}</span>
+                <span class="badge ${(r.requestedRole === 'owner' || r.requestedRole === 'admin') ? 'badge-dark' : 'badge-blue'}">Requested: ${(r.requestedRole === 'owner' || r.requestedRole === 'admin') ? 'Owner' : 'Kitchen'}</span>
                 <span class="xs muted">· ${Store.timeAgo(r.createdAt)}</span>
               </div>
               <div class="flex gap-2 items-center wrap">
                 <select class="select" data-req-role="${Store.esc(r.id)}" style="width:auto;padding:5px 8px;font-size:0.78rem;">
                   <option value="kitchen" ${r.requestedRole === 'kitchen' ? 'selected' : ''}>Approve as Kitchen</option>
-                  <option value="admin" ${r.requestedRole === 'admin' ? 'selected' : ''}>Approve as Admin</option>
+                  <option value="owner" ${(r.requestedRole === 'owner' || r.requestedRole === 'admin') ? 'selected' : ''}>Approve as Owner</option>
                 </select>
                 <button class="btn btn-sage btn-sm" data-req-approve="${Store.esc(r.id)}">✓ Approve</button>
                 <button class="btn btn-danger btn-sm" data-req-reject="${Store.esc(r.id)}">✕ Reject</button>
@@ -660,7 +662,7 @@
                 <div class="xs muted">${Store.esc(m.email)}</div>
               </td>
               <td>
-                <span class="badge ${m.role === 'admin' ? 'badge-dark' : 'badge-blue'}">${m.role === 'admin' ? '👑 Admin' : '🍳 Kitchen'}</span>
+                <span class="badge ${(m.role === 'owner' || m.role === 'admin') ? 'badge-dark' : 'badge-blue'}">${(m.role === 'owner' || m.role === 'admin') ? '👑 Owner' : '🍳 Kitchen'}</span>
               </td>
               <td>
                 <code class="xs mono muted" title="${Store.esc(m.userId)}">${Store.esc(shortUid)}</code>
@@ -668,11 +670,11 @@
               <td class="xs muted">${Store.esc(joined)}</td>
               <td style="text-align:right;white-space:nowrap;">
                 ${isMe
-                  ? `<span class="xs muted">Current Admin</span>`
+                  ? `<span class="xs muted">${cs.isSuperAdmin ? 'Platform Admin' : 'Current Owner'}</span>`
                   : `<div class="flex gap-1 items-center" style="justify-content:flex-end;">
                       <select class="select" data-s-role="${Store.esc(m.userId)}" data-s-email="${Store.esc(m.email)}" data-s-name="${Store.esc(m.displayName)}" style="width:auto;padding:4px 8px;font-size:0.78rem;">
                         <option value="kitchen" ${m.role === 'kitchen' ? 'selected' : ''}>Kitchen</option>
-                        <option value="admin" ${m.role === 'admin' ? 'selected' : ''}>Admin</option>
+                        <option value="owner" ${(m.role === 'owner' || m.role === 'admin') ? 'selected' : ''}>Owner</option>
                       </select>
                       <button class="btn btn-ghost btn-sm" style="color:var(--danger)" data-s-remove="${Store.esc(m.userId)}">Remove</button>
                     </div>`
@@ -686,8 +688,8 @@
       <section style="margin-top:28px;">
         <div class="flex items-end justify-between gap-2 wrap" style="margin-bottom:12px;">
           <div>
-            <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Staff &amp; Admin Team <span class="badge badge-dark" style="vertical-align:middle;margin-left:6px;font-size:0.68rem;">Admin Only</span></h2>
-            <p class="small muted" style="margin:2px 0 0;">All authorized Kitchen Staff &amp; Admins who can access Settings, Table QR Studio, and the Kitchen Board.</p>
+            <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Restaurant Owner &amp; Staff Team <span class="badge badge-dark" style="vertical-align:middle;margin-left:6px;font-size:0.68rem;">Owner / Platform Admin</span></h2>
+            <p class="small muted" style="margin:2px 0 0;">Authorized people who can manage this restaurant only.</p>
           </div>
           <span class="badge badge-neutral">${list.length} ${list.length === 1 ? 'member' : 'members'}</span>
         </div>
