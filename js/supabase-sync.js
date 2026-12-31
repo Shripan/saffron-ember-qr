@@ -698,12 +698,13 @@
 
   async function submitFeedback({ tableCode, rating, comment }) {
     if (!supabase) throw new Error('Connect Supabase first.');
-    const { error } = await supabase.from('restaurant_feedback').insert({
+    const row = {
       table_code: String(tableCode || 'T-01').toUpperCase(),
       rating: Math.min(5, Math.max(1, Number(rating) || 5)),
-      comment: String(comment || '').trim().slice(0, 400),
-      customer_uid: status.user?.uid || undefined
-    });
+      comment: String(comment || '').trim().slice(0, 400)
+    };
+    if (status.user?.uid) row.customer_uid = status.user.uid;
+    const { error } = await supabase.from('restaurant_feedback').insert(row);
     if (error) throw error;
     if (status.staff?.role === 'admin') await fetchFeedback();
   }
