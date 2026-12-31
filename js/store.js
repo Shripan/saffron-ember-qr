@@ -279,31 +279,127 @@
     }
   });
 
-  // Crisp synthesized notification chime via Web Audio API
-  function playChime(kind = 'order') {
-    if (!state.settings.soundEnabled) return;
+  // Rich hospitality Web Audio synthesizer (shared context + harmonic bell + soft echo)
+  let sharedAudioCtx = null;
+  function getAudioCtx() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume().catch(() => {});
+    }
+    return sharedAudioCtx;
+  }
+
+  // Unlock audio automatically on first tap/key so alerts ring reliably
+  if (typeof window !== 'undefined') {
+    const unlockAudio = () => {
+      try { getAudioCtx(); } catch (_) {}
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true, once: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true, once: true });
+  }
+
+  function ringBellNote(ctx, freq, startTime, duration, volume, brightness = 0.26) {
+    // Fundamental warm sine
+    const osc1 = ctx.createOscillator();
+    const g1 = ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(freq, startTime);
+    g1.gain.setValueAtTime(0.0001, startTime);
+    g1.gain.linearRampToValueAtTime(volume, startTime + 0.012);
+    g1.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+    osc1.connect(g1);
+    g1.connect(ctx.destination);
+    osc1.start(startTime);
+    osc1.stop(startTime + duration + 0.04);
+
+    // 2× octave shimmer overtone
+    const osc2 = ctx.createOscillator();
+    const g2 = ctx.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(freq * 2, startTime);
+    g2.gain.setValueAtTime(0.0001, startTime);
+    g2.gain.linearRampToValueAtTime(volume * brightness, startTime + 0.008);
+    g2.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 0.65);
+    osc2.connect(g2);
+    g2.connect(ctx.destination);
+    osc2.start(startTime);
+    osc2.stop(startTime + duration * 0.7);
+
+    // 3× soft bell sparkle
+    const osc3 = ctx.createOscillator();
+    const g3 = ctx.createGain();
+    osc3.type = 'triangle';
+    osc3.frequency.setValueAtTime(freq * 3, startTime);
+    g3.gain.setValueAtTime(0.0001, startTime);
+    g3.gain.linearRampToValueAtTime(volume * 0.07, startTime + 0.006);
+    g3.gain.exponentialRampToValueAtTime(0.0001, startTime + duration * 0.35);
+    osc3.connect(g3);
+    g3.connect(ctx.destination);
+    osc3.start(startTime);
+    osc3.stop(startTime + duration * 0.4);
+  }
+
+  function playSequence(ctx, seq) {
+    const base = ctx.currentTime + 0.01;
+    seq.forEach((n) => {
+      ringBellNote(ctx, n.f, base + n.t, n.d, n.v, n.b ?? 0.26);
+      // Gentle warm echo tail for boutique hospitality feel
+      if (n.echo) {
+        ringBellNote(ctx, n.f, base + n.t + 0.24, n.d * 0.8, n.v * 0.24, 0.18);
+      }
+    });
+  }
+
+  const CHIME_PRESETS = {
+    // Boutique concierge desk double-bell (warm, sparkling, impossible to miss)
+    waiter: [
+      { f: 659.25, t: 0.00, d: 0.55, v: 0.18, b: 0.32, echo: true }, // E5
+      { f: 987.77, t: 0.13, d: 0.62, v: 0.19, b: 0.34, echo: true }, // B5
+      { f: 1318.51, t: 0.27, d: 0.85, v: 0.20, b: 0.30, echo: true }, // E6
+      { f: 987.77, t: 0.52, d: 0.55, v: 0.13, b: 0.24 },             // B5
+      { f: 1318.51, t: 0.66, d: 0.90, v: 0.16, b: 0.28 }             // E6 resolve
+    ],
+    // Crystalline water-drop arpeggio (fresh, light & pleasant)
+    water: [
+      { f: 783.99, t: 0.00, d: 0.38, v: 0.15, b: 0.38 },             // G5
+      { f: 987.77, t: 0.10, d: 0.42, v: 0.16, b: 0.40 },             // B5
+      { f: 1174.66, t: 0.20, d: 0.48, v: 0.17, b: 0.42, echo: true }, // D6
+      { f: 1567.98, t: 0.31, d: 0.72, v: 0.18, b: 0.36, echo: true }  // G6
+    ],
+    // Classy register / service sparkle (bright major triad)
+    bill: [
+      { f: 1046.50, t: 0.00, d: 0.48, v: 0.16, b: 0.36 },            // C6
+      { f: 1318.51, t: 0.11, d: 0.56, v: 0.17, b: 0.36 },            // E6
+      { f: 1567.98, t: 0.22, d: 0.65, v: 0.18, b: 0.36, echo: true }, // G6
+      { f: 2093.00, t: 0.35, d: 0.85, v: 0.15, b: 0.22, echo: true }  // C7
+    ],
+    // Rich warm kitchen pass chord bell
+    order: [
+      { f: 349.23, t: 0.00, d: 0.65, v: 0.16, b: 0.20 },             // F4
+      { f: 440.00, t: 0.09, d: 0.68, v: 0.17, b: 0.24 },             // A4
+      { f: 523.25, t: 0.18, d: 0.72, v: 0.18, b: 0.28 },             // C5
+      { f: 698.46, t: 0.29, d: 0.90, v: 0.20, b: 0.30, echo: true }, // F5
+      { f: 880.00, t: 0.40, d: 0.95, v: 0.18, b: 0.28, echo: true }  // A5
+    ],
+    // Cheerful Order Ready celebration ding-dong
+    ready: [
+      { f: 783.99, t: 0.00, d: 0.45, v: 0.17, b: 0.30 },             // G5
+      { f: 1046.50, t: 0.14, d: 0.55, v: 0.19, b: 0.32, echo: true }, // C6
+      { f: 1318.51, t: 0.28, d: 0.85, v: 0.19, b: 0.30, echo: true }  // E6
+    ]
+  };
+  CHIME_PRESETS.alert = CHIME_PRESETS.waiter;
+
+  function playChime(kind = 'order', force = false) {
+    if (!force && !state.settings.soundEnabled) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-      const now = ctx.currentTime;
-      const notes = kind === 'alert' ? [880, 1174.66, 880] : [523.25, 659.25, 783.99];
-      const peak = kind === 'alert' ? 0.2 : 0.12;
-      const step = kind === 'alert' ? 0.13 : 0.11;
-      notes.forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = kind === 'alert' ? 'triangle' : 'sine';
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.001, now + i * step);
-        gain.gain.exponentialRampToValueAtTime(peak, now + i * step + 0.018);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * step + 0.32);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + i * step);
-        osc.stop(now + i * step + 0.35);
-      });
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      playSequence(ctx, CHIME_PRESETS[kind] || CHIME_PRESETS.waiter);
     } catch (_) { /* autoplay blocked */ }
   }
 
@@ -676,7 +772,7 @@
       if (isCloudLive()) {
         runCloud(cloud.createAlert(alertObj));
       }
-      commit('alert', 'alert');
+      commit('alert', ['water', 'bill', 'waiter'].includes(type) ? type : 'waiter');
       return { sent: true, count: pingNo, alert: alertObj };
     },
 
