@@ -42,6 +42,8 @@
     restaurant: { id: DEFAULT_RESTAURANT_ID, slug: DEFAULT_SLUG, name: 'GRILL AROMA', status: 'active', plan: 'enterprise' },
     restaurantNotFound: false,
     isSuperAdmin: false,
+    myRestaurantSlug: '',
+    wrongRestaurant: false,
     restaurantsList: [], // Populated only for Super Admin
     user: null,         // { uid, email, isAnonymous }
     staff: null,        // { uid, email, role, displayName, restaurantId } | null
@@ -406,6 +408,11 @@
     return null;
   }
 
+  function isManager() {
+    const r = status.staff?.role;
+    return Boolean(status.isSuperAdmin || r === 'owner' || r === 'admin');
+  }
+
   let lastUidHandled = null;
   async function handleSession(session) {
     await resolveCurrentRestaurant();
@@ -413,6 +420,8 @@
       status.user = null;
       status.staff = null;
       status.isSuperAdmin = false;
+      status.myRestaurantSlug = '';
+      status.wrongRestaurant = false;
       status.staffMissing = false;
       emitStatus();
       return;
@@ -430,6 +439,8 @@
     };
     status.staff = null;
     status.isSuperAdmin = false;
+    status.myRestaurantSlug = '';
+    status.wrongRestaurant = false;
     status.staffMissing = false;
 
     if (!isAnon) {
@@ -453,19 +464,28 @@
         status.staff = {
           uid: user.id,
           email: user.email || '',
-          role: 'admin',
-          displayName: prof?.display_name || user.email || 'Super Admin',
+          role: 'admin', // Platform Admin has full edit access everywhere
+          isPlatformAdmin: true,
+          displayName: prof?.display_name || user.email || 'Platform Admin',
           restaurantId: rid
         };
         await fetchAllRestaurants();
-      } else if (prof && prof.restaurant_id === rid && (prof.role === 'admin' || prof.role === 'kitchen')) {
-        status.staff = {
-          uid: prof.user_id,
-          email: prof.email || user.email || '',
-          role: prof.role,
-          displayName: prof.display_name || user.email || 'Staff',
-          restaurantId: prof.restaurant_id
-        };
+      } else if (prof && (prof.role === 'owner' || prof.role === 'admin' || prof.role === 'kitchen')) {
+        if (prof.restaurant_id === rid) {
+          status.staff = {
+            uid: prof.user_id,
+            email: prof.email || user.email || '',
+            role: prof.role === 'admin' ? 'owner' : prof.role,
+            isPlatformAdmin: false,
+            displayName: prof.display_name || user.email || 'Owner',
+            restaurantId: prof.restaurant_id
+          };
+        } else {
+          // Signed-in owner/staff belongs to a DIFFERENT restaurant!
+          status.wrongRestaurant = true;
+          const { data: mySlug } = await supabase.rpc('get_my_restaurant_slug');
+          if (mySlug) status.myRestaurantSlug = mySlug;
+        }
       } else {
         status.staffMissing = true;
       }
@@ -518,7 +538,7 @@
         status.hasTableData = tblRows.length > 0;
         patch.tables = tblRows.map(fromTableRow);
       }
-      if (status.staff?.role === 'admin') {
+      if (isManager()) {
         await fetchStaffList();
         await fetchStaffRequests();
         await fetchFeedback();
@@ -616,7 +636,7 @@
         await fetchOrdersFast();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_feedback' }, async (p) => {
-        if (status.staff?.role === 'admin' && isMyTenant(p)) await fetchFeedback();
+        if (isManager() && isMyTenant(p)) await fetchFeedback();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_service_alerts' }, async (payload) => {
         if (!isMyTenant(payload)) return;
@@ -633,7 +653,7 @@
         await fetchAlertsFast();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_staff_requests' }, async (payload) => {
-        if (status.staff?.role === 'admin' && isMyTenant(payload)) {
+        if (isManager() && isMyTenant(payload)) {
           await fetchStaffRequests();
           if (payload.eventType === 'INSERT' && global.App && global.App.toast) {
             global.App.toast('New staff approval request received!', 'accent');
@@ -647,7 +667,7 @@
   }
 
   async function fetchStaffRequests() {
-    if (!supabase || status.staff?.role !== 'admin') {
+    if (!supabase || !isManager()) {
       status.staffRequests = [];
       return [];
     }
@@ -675,12 +695,12 @@
   }
 
   async function approveStaffRequest(requestId, role = 'kitchen') {
-    if (!supabase || status.staff?.role !== 'admin') {
-      throw new Error('Only Admin can approve staff requests.');
+    if (!supabase || !isManager()) {
+      throw new Error('Only Restaurant Owner or Platform Admin can approve staff requests.');
     }
     const { error } = await supabase.rpc('approve_restaurant_staff_request', {
       p_request_id: requestId,
-      p_role: role === 'admin' ? 'admin' : 'kitchen'
+      p_role: (role === 'owner' || role === 'admin') ? 'owner' : 'kitchen'
     });
     if (error) throw error;
     await fetchStaffRequests();
@@ -688,8 +708,8 @@
   }
 
   async function rejectStaffRequest(requestId) {
-    if (!supabase || status.staff?.role !== 'admin') {
-      throw new Error('Only Admin can reject staff requests.');
+    if (!supabase || !isManager()) {
+      throw new Error('Only Restaurant Owner or Platform Admin can reject staff requests.');
     }
     const { error } = await supabase
       .from('restaurant_staff_requests')
@@ -706,7 +726,7 @@
       user_id: userId || null,
       email: String(email || '').trim().toLowerCase(),
       display_name: String(displayName || '').trim() || 'Staff',
-      requested_role: requestedRole === 'admin' ? 'admin' : 'kitchen',
+      requested_role: (requestedRole === 'owner' || requestedRole === 'admin') ? 'owner' : 'kitchen',
       status: 'pending'
     });
     // Ignore duplicate key errors (request already pending for this email)
@@ -714,7 +734,7 @@
   }
 
   async function fetchStaffList() {
-    if (!supabase || status.staff?.role !== 'admin') {
+    if (!supabase || !isManager()) {
       status.staffList = [];
       return [];
     }
@@ -739,23 +759,23 @@
   }
 
   async function saveStaffMember({ userId, email, displayName, role }) {
-    if (!supabase || status.staff?.role !== 'admin') {
-      throw new Error('Only Admin can manage staff accounts.');
+    if (!supabase || !isManager()) {
+      throw new Error('Only Restaurant Owner or Platform Admin can manage staff accounts.');
     }
     const { error } = await supabase.from('restaurant_staff').upsert({
       user_id: String(userId || '').trim(),
       restaurant_id: currentRestaurantId(),
       email: String(email || '').trim().toLowerCase(),
       display_name: String(displayName || '').trim() || 'Staff',
-      role: role === 'admin' ? 'admin' : 'kitchen'
+      role: (role === 'owner' || role === 'admin') ? 'owner' : 'kitchen'
     });
     if (error) throw error;
     await fetchStaffList();
   }
 
   async function removeStaffMember(userId) {
-    if (!supabase || status.staff?.role !== 'admin') {
-      throw new Error('Only Admin can remove staff accounts.');
+    if (!supabase || !isManager()) {
+      throw new Error('Only Restaurant Owner or Platform Admin can remove staff accounts.');
     }
     if (userId === status.user?.uid) {
       throw new Error('You cannot remove your own Admin account.');
@@ -778,7 +798,7 @@
   }
 
   async function fetchFeedback() {
-    if (!supabase || status.staff?.role !== 'admin') {
+    if (!supabase || !isManager()) {
       status.feedbackList = [];
       return [];
     }
@@ -814,11 +834,11 @@
     if (status.user?.uid) row.customer_uid = status.user.uid;
     const { error } = await supabase.from('restaurant_feedback').insert(row);
     if (error) throw error;
-    if (status.staff?.role === 'admin') await fetchFeedback();
+    if (isManager()) await fetchFeedback();
   }
 
   async function deleteFeedback(id) {
-    if (!supabase || status.staff?.role !== 'admin') return;
+    if (!supabase || !isManager()) return;
     const { error } = await supabase.from('restaurant_feedback').delete().eq('id', id);
     if (error) throw error;
     await fetchFeedback();
@@ -1002,8 +1022,8 @@
   };
 
   async function seedToCloud() {
-    if (!supabase || !status.staff || status.staff.role !== 'admin') {
-      throw new Error('Sign in as an Admin staff account first.');
+    if (!supabase || !isManager()) {
+      throw new Error('Sign in as Restaurant Owner or Platform Admin first.');
     }
     const seed = Store.getSeedState();
     await cloudAdapter.saveSettings({
@@ -1176,6 +1196,17 @@
     await fetchAllRestaurants();
   }
 
+  async function assignRestaurantOwner(restaurantId, ownerEmail) {
+    if (!supabase || !status.isSuperAdmin) throw new Error('Only Platform Admin can assign restaurant owners.');
+    const { data, error } = await supabase.rpc('assign_restaurant_owner', {
+      p_restaurant_id: restaurantId,
+      p_owner_email: String(ownerEmail || '').trim().toLowerCase()
+    });
+    if (error) throw error;
+    await fetchAllRestaurants();
+    return data;
+  }
+
   function switchRestaurant(slug, hash = '#/admin') {
     const clean = String(slug || DEFAULT_SLUG).trim().toLowerCase();
     try { sessionStorage.setItem('tableqr_active_slug', clean); } catch (_) {}
@@ -1192,6 +1223,7 @@
     fetchAllRestaurants,
     createRestaurant,
     updateRestaurant,
+    assignRestaurantOwner,
     switchRestaurant,
     fetchPopularDishes,
     fetchFeedback,
