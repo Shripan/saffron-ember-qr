@@ -64,6 +64,7 @@
             <strong>${r.tableCount}</strong> tables · <strong>${r.menuCount}</strong> dishes · <strong>${r.orderCount}</strong> orders
           </td>
           <td style="text-align:right;white-space:nowrap;">
+            <button type="button" class="btn btn-ghost btn-sm" data-sa-owner="${Store.esc(r.id)}" data-sa-owner-email="${Store.esc(r.ownerEmail)}" data-sa-name="${Store.esc(r.name)}">👤 Owner</button>
             <button type="button" class="btn btn-ghost btn-sm" data-sa-copy="${Store.esc(liveUrl)}">Copy Link</button>
             <a href="${Store.esc(liveUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">↗ Menu</a>
             <button type="button" class="btn btn-dark btn-sm" data-sa-manage="${Store.esc(r.slug)}">⚙️ Manage</button>
@@ -74,8 +75,8 @@
     container.innerHTML = `
       <div class="page-head">
         <div>
-          <h1 class="page-title">⚡ SaaS Super Admin Console</h1>
-          <p class="page-subtitle">Create new client restaurants, share live menu links, and manage plans or paused subscriptions from one dashboard.</p>
+          <h1 class="page-title">⚡ Platform Admin Console</h1>
+          <p class="page-subtitle">You have master access to everything across all client restaurants. Restaurant Owners can only access and edit their own restaurant.</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="sa-refresh-btn">↻ Refresh</button>
       </div>
@@ -239,6 +240,30 @@
           await global.CloudSync.updateRestaurant(btn.dataset.saToggle, { status: next });
           App.toast(next === 'active' ? 'Restaurant reactivated!' : 'Restaurant paused', next === 'active' ? 'sage' : 'accent');
         } catch (err) { App.toast(err?.message || 'Status update failed', 'accent'); }
+      });
+    });
+
+    container.querySelectorAll('[data-sa-owner]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const cur = btn.dataset.saOwnerEmail || '';
+        const email = prompt(`Enter the Restaurant Owner email for "${btn.dataset.saName}":`, cur);
+        if (email === null) return;
+        const clean = email.trim().toLowerCase();
+        if (!clean || !clean.includes('@')) {
+          App.toast('Please enter a valid email address.', 'accent');
+          return;
+        }
+        try {
+          const res = await global.CloudSync.assignRestaurantOwner(btn.dataset.saOwner, clean);
+          App.toast(
+            res === 'linked'
+              ? `✓ Linked ${clean} as Owner of ${btn.dataset.saName}!`
+              : `Saved ${clean} — they will be linked as Owner once they sign up.`,
+            'sage'
+          );
+        } catch (err) {
+          App.toast(err?.message || 'Failed to assign owner', 'accent');
+        }
       });
     });
 
