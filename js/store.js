@@ -555,7 +555,15 @@
     },
 
     placeOrder({ table, tableToken, guestName, note, items, promoCode, discountAmount }) {
-      const sub = items.reduce((s, it) => s + getItemUnitPrice(it) * Number(it.qty || 1), 0);
+      const clonedItems = items.map((it) => ({ ...it }));
+      const rawSub = clonedItems.reduce((s, it) => s + getItemUnitPrice(it) * Number(it.qty || 1), 0);
+      const freeParcelMin = Number(state.settings.freeParcelOver || 0);
+      const parcelFeeTotal = clonedItems.reduce((s, it) => s + (it.isParcel ? Number(it.parcelCharge || 0) * Number(it.qty || 1) : 0), 0);
+      const waiveParcel = freeParcelMin > 0 && rawSub >= freeParcelMin && parcelFeeTotal > 0;
+      if (waiveParcel) {
+        clonedItems.forEach((it) => { if (it.isParcel) it.parcelCharge = 0; });
+      }
+      const sub = waiveParcel ? Math.max(0, rawSub - parcelFeeTotal) : rawSub;
       const disc = Math.max(0, Number(discountAmount || 0));
       const totals = calcTotals(sub, disc);
       const orderNo = isCloudLive() ? nextCloudOrderNo() : state.settings.nextOrderNo++;
@@ -580,7 +588,7 @@
         tax: totals.tax,
         service: totals.service,
         total: totals.total,
-        items: items.map((it) => ({ ...it }))
+        items: clonedItems
       };
       state.orders.unshift(order);
       saveCart(table.code, []);
