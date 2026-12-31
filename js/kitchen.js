@@ -142,14 +142,11 @@
           <h1 class="page-title">Live Kitchen &amp; Service Board</h1>
           <p class="page-subtitle">Orders sync instantly across tabs. Open any table QR in a second tab to watch orders appear live.</p>
         </div>
-        <div class="flex gap-2 wrap items-center">
+        <div class="flex gap-2 wrap">
           <button class="btn btn-outline btn-sm" data-k-act="toggle-sound">
             ${state.settings.soundEnabled ? '🔊 Sound On' : '🔇 Sound Off'}
           </button>
-          <button class="btn btn-ghost btn-sm" data-k-sound="waiter" title="Preview Waiter Bell">🔔 Waiter</button>
-          <button class="btn btn-ghost btn-sm" data-k-sound="water" title="Preview Water Drop Chime">💧 Water</button>
-          <button class="btn btn-ghost btn-sm" data-k-sound="bill" title="Preview Bill Sparkle">🧾 Bill</button>
-          <button class="btn btn-ghost btn-sm" data-k-sound="order" title="Preview New Order Chime">🍳 Order</button>
+          <button class="btn btn-outline btn-sm" data-k-act="test-chime">Test Chime</button>
         </div>
       </div>
 
@@ -176,12 +173,6 @@
         const next = btn.dataset.kAvail !== '1';
         Store.updateMenuItem(btn.dataset.kStock, { available: next });
         App.toast(next ? 'Marked In Stock' : 'Marked Sold Out', next ? 'sage' : 'accent');
-      });
-    });
-
-    container.querySelectorAll('[data-k-sound]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        Store.playChime(btn.dataset.kSound, true);
       });
     });
 
