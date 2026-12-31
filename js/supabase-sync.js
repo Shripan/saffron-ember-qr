@@ -47,7 +47,7 @@
     const icon = row.type === 'water' ? '💧' : row.type === 'bill' ? '🧾' : '🔔';
     const label = row.type === 'water' ? 'requested water' : row.type === 'bill' ? 'requested the bill' : 'called a waiter';
     const title = `${icon} ${row.table_name || row.table_code || 'Table'} ${label}!`;
-    Store.playChime(['water', 'bill', 'waiter'].includes(row.type) ? row.type : 'waiter');
+    Store.playChime('alert');
     try { if (navigator.vibrate) navigator.vibrate([220, 90, 220, 90, 220]); } catch (_) {}
     if (global.App && global.App.toast) global.App.toast(title, 'accent');
     try {
@@ -112,8 +112,7 @@
       const open = Store.getState().alerts.filter((a) => !a.resolved);
       if (!open.length) return;
       if (!Store.getState().settings.soundEnabled) return;
-      const topType = open[0]?.type;
-      Store.playChime(['water', 'bill', 'waiter'].includes(topType) ? topType : 'waiter');
+      Store.playChime('alert');
       try { if (navigator.vibrate) navigator.vibrate([160, 80, 160]); } catch (_) {}
     }, 8000);
   }
@@ -500,7 +499,7 @@
         }
         // #7 Customer Order Ready sound + vibration + toast!
         if (payload.eventType === 'UPDATE' && !isStaff && payload.new?.status === 'ready' && payload.old?.status !== 'ready') {
-          Store.playChime('ready');
+          Store.playChime('alert');
           try { if (navigator.vibrate) navigator.vibrate([220, 100, 220]); } catch (_) {}
           if (global.App && global.App.toast) {
             global.App.toast(`🍽️ Your Order #${payload.new.order_no || ''} is Ready to Serve!`, 'sage');
