@@ -13,6 +13,8 @@
     feedbackOpen: false,
     feedbackSubmittedRating: 0,
     feedbackRating: 5,
+    feedbackTags: [],
+    feedbackComment: '',
     promoInput: '',
     guestNameInput: '',
     orderNoteInput: '',
@@ -802,47 +804,84 @@
       </div>`;
   }
 
+  const RATING_META = {
+    1: { emoji: '😔', title: "We'll make it right", sub: 'Tell us what went wrong so we can fix it.' },
+    2: { emoji: '😕', title: 'Could be better', sub: 'Your feedback helps our kitchen improve.' },
+    3: { emoji: '🙂', title: 'Good, room to grow', sub: 'Let us know how we can make it a 5!' },
+    4: { emoji: '😋', title: 'Really enjoyed it!', sub: 'Thank you! What did you love most?' },
+    5: { emoji: '🤩', title: 'Absolutely loved it!', sub: 'You made our chef’s day — thank you!' }
+  };
+
+  const FEEDBACK_TAGS = ['🔥 Amazing Flavor', '⚡ Fast Service', '😊 Warm Staff', '✨ Super Clean', '💰 Great Value'];
+
+  function starSvg(filled) {
+    return `<svg viewBox="0 0 24 24" class="rate-star-svg ${filled ? 'is-filled' : ''}" aria-hidden="true">
+      <path d="M12 2.4l2.92 5.91 6.53.95-4.72 4.6 1.11 6.5L12 17.27l-5.84 3.09 1.11-6.5-4.72-4.6 6.53-.95L12 2.4z"/>
+    </svg>`;
+  }
+
   function renderFeedbackModal(state, table) {
     const gUrl = (state.settings.googleReviewUrl || '').trim();
     const submitted = ui.feedbackSubmittedRating > 0;
     const askGoogle = submitted && ui.feedbackSubmittedRating >= 4 && gUrl && /^https?:\/\//i.test(gUrl);
+    const meta = RATING_META[ui.feedbackRating] || RATING_META[5];
 
     return `
       <div class="overlay" data-overlay="feedback">
-        <div class="modal" role="dialog" aria-modal="true">
+        <div class="modal rate-modal" role="dialog" aria-modal="true">
           <div class="modal-head">
-            <h2 class="modal-title">${submitted ? 'Thank You!' : 'Rate Your Experience'}</h2>
-            <button class="btn btn-ghost btn-icon" data-act="close-modals">✕</button>
+            <h2 class="modal-title">${submitted ? 'Thank You!' : 'Rate Your Meal'}</h2>
+            <button class="btn btn-ghost btn-icon" data-act="close-modals" aria-label="Close">✕</button>
           </div>
           ${submitted
-            ? `<div class="modal-body flex-col gap-3" style="text-align:center;">
-                <div style="font-size:2.4rem;">${ui.feedbackSubmittedRating >= 4 ? '🥳' : '🙏'}</div>
-                <p class="small muted" style="margin:0;">We received your <strong>${ui.feedbackSubmittedRating}★</strong> feedback for <strong>${Store.esc(state.settings.restaurantName)}</strong>.</p>
+            ? `<div class="modal-body flex-col gap-3" style="text-align:center;padding:28px 24px;">
+                <div class="rate-done-badge">${ui.feedbackSubmittedRating >= 4 ? '🥳' : '🙏'}</div>
+                <div class="rate-done-stars" aria-label="${ui.feedbackSubmittedRating} out of 5 stars">
+                  ${[1, 2, 3, 4, 5].map((n) => starSvg(n <= ui.feedbackSubmittedRating)).join('')}
+                </div>
+                <h3 style="font-family:var(--font-display);margin:0;font-size:1.3rem;">${ui.feedbackSubmittedRating >= 4 ? 'So glad you loved it!' : 'Thanks for telling us'}</h3>
+                <p class="small muted" style="margin:0;">Your <strong>${ui.feedbackSubmittedRating}-star</strong> rating for <strong>${Store.esc(state.settings.restaurantName)}</strong> has been saved.</p>
                 ${askGoogle ? `
-                  <div class="card" style="padding:14px;background:var(--sage-soft);border-color:#9ec9b4;">
-                    <div class="fw-700 small" style="color:var(--sage);margin-bottom:6px;">Loved your meal? Share it on Google!</div>
+                  <div class="card" style="padding:14px 16px;background:var(--sage-soft);border-color:#9ec9b4;margin-top:4px;">
+                    <div class="fw-700 small" style="color:var(--sage);margin-bottom:8px;">Loved your meal? Share a quick Google review!</div>
                     <a href="${Store.esc(gUrl)}" target="_blank" rel="noopener" class="btn btn-sage">⭐ Post on Google Reviews →</a>
                   </div>` : ''}
               </div>
-              <div class="modal-foot">
-                <button type="button" class="btn btn-dark" data-act="close-modals">Done</button>
+              <div class="modal-foot" style="justify-content:center;">
+                <button type="button" class="btn btn-dark" style="min-width:160px;" data-act="close-modals">Done</button>
               </div>`
             : `<form id="feedback-form">
                 <div class="modal-body flex-col gap-3" style="text-align:center;">
-                  <p class="small muted" style="margin:0;">How was your meal at <strong>${Store.esc(state.settings.restaurantName)}</strong> (${Store.esc(table.name)})?</p>
-                  <div class="flex gap-2" style="justify-content:center;font-size:2rem;">
-                    ${[1, 2, 3, 4, 5].map((n) => `
-                      <button type="button" data-star="${n}" style="border:0;background:transparent;font-size:2rem;line-height:1;opacity:${n <= ui.feedbackRating ? 1 : 0.28};transform:scale(${n <= ui.feedbackRating ? 1.08 : 0.94});" aria-label="${n} star">⭐</button>
-                    `).join('')}
+                  <p class="small muted" style="margin:0;">How was your experience at <strong>${Store.esc(state.settings.restaurantName)}</strong> (${Store.esc(table.name)})?</p>
+
+                  <div class="rate-mood-card">
+                    <div class="rate-mood-emoji" id="rate-mood-emoji">${meta.emoji}</div>
+                    <div class="rate-stars" id="rate-stars" role="radiogroup" aria-label="Star rating">
+                      ${[1, 2, 3, 4, 5].map((n) => `
+                        <button type="button" class="rate-star-btn ${n <= ui.feedbackRating ? 'active' : ''}" data-star="${n}" aria-label="${n} ${n === 1 ? 'star' : 'stars'}" aria-checked="${n === ui.feedbackRating ? 'true' : 'false'}" role="radio">
+                          ${starSvg(n <= ui.feedbackRating)}
+                        </button>
+                      `).join('')}
+                    </div>
+                    <div class="rate-mood-title" id="rate-mood-title">${Store.esc(meta.title)}</div>
+                    <div class="xs muted" id="rate-mood-sub">${Store.esc(meta.sub)}</div>
                   </div>
+
+                  <div class="flex gap-1 wrap" style="justify-content:center;" id="rate-tags">
+                    ${FEEDBACK_TAGS.map((tag) => {
+                      const on = ui.feedbackTags.includes(tag);
+                      return `<button type="button" class="filter-pill rate-tag-btn ${on ? 'active' : ''}" data-fb-tag="${Store.esc(tag)}">${Store.esc(tag)}</button>`;
+                    }).join('')}
+                  </div>
+
                   <div class="field" style="text-align:left;">
-                    <label for="fb-comment">Comment (Optional)</label>
-                    <textarea id="fb-comment" class="textarea" name="comment" placeholder="What did you love? Any suggestions?"></textarea>
+                    <label for="fb-comment">Share a quick note <span class="xs muted" style="text-transform:none;font-weight:500;">(optional)</span></label>
+                    <textarea id="fb-comment" class="textarea" name="comment" placeholder="Favorite dish, service shoutout, or suggestion…">${Store.esc(ui.feedbackComment || '')}</textarea>
                   </div>
                 </div>
                 <div class="modal-foot">
                   <button type="button" class="btn btn-outline" data-act="close-modals">Cancel</button>
-                  <button type="submit" class="btn btn-primary">Submit Feedback</button>
+                  <button type="submit" class="btn btn-primary" id="fb-submit-btn">Submit ${ui.feedbackRating}★ Rating</button>
                 </div>
               </form>`
           }
@@ -924,7 +963,15 @@
       b.addEventListener('click', () => { ui.billOpen = true; rerender(); })
     );
     container.querySelectorAll('[data-act="open-feedback"]').forEach((b) =>
-      b.addEventListener('click', () => { ui.billOpen = false; ui.feedbackSubmittedRating = 0; ui.feedbackOpen = true; rerender(); })
+      b.addEventListener('click', () => {
+        ui.billOpen = false;
+        ui.feedbackSubmittedRating = 0;
+        ui.feedbackRating = 5;
+        ui.feedbackTags = [];
+        ui.feedbackComment = '';
+        ui.feedbackOpen = true;
+        rerender();
+      })
     );
     container.querySelectorAll('[data-act="close-modals"]').forEach((b) =>
       b.addEventListener('click', () => { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; ui.feedbackOpen = false; ui.feedbackSubmittedRating = 0; rerender(); })
@@ -934,9 +981,53 @@
         if (e.target === ov) { ui.customItemId = null; ui.cartOpen = false; ui.billOpen = false; ui.feedbackOpen = false; ui.feedbackSubmittedRating = 0; rerender(); }
       })
     );
-    container.querySelectorAll('[data-star]').forEach((btn) =>
-      btn.addEventListener('click', () => { ui.feedbackRating = Number(btn.dataset.star); rerender(); })
-    );
+    // In-place star rating updates (never wipes comment box or flickers modal!)
+    const paintStars = (val) => {
+      const m = RATING_META[val] || RATING_META[5];
+      container.querySelectorAll('[data-star]').forEach((el) => {
+        const n = Number(el.dataset.star);
+        const on = n <= val;
+        el.classList.toggle('active', on);
+        el.setAttribute('aria-checked', n === ui.feedbackRating ? 'true' : 'false');
+        const svg = el.querySelector('svg');
+        if (svg) svg.classList.toggle('is-filled', on);
+      });
+      const em = container.querySelector('#rate-mood-emoji');
+      const ti = container.querySelector('#rate-mood-title');
+      const sb = container.querySelector('#rate-mood-sub');
+      const btn = container.querySelector('#fb-submit-btn');
+      if (em) em.textContent = m.emoji;
+      if (ti) ti.textContent = m.title;
+      if (sb) sb.textContent = m.sub;
+      if (btn && !btn.disabled) btn.textContent = `Submit ${ui.feedbackRating}★ Rating`;
+    };
+
+    container.querySelectorAll('[data-star]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        ui.feedbackRating = Number(btn.dataset.star);
+        paintStars(ui.feedbackRating);
+        btn.classList.remove('pop');
+        void btn.offsetWidth;
+        btn.classList.add('pop');
+      });
+      btn.addEventListener('mouseenter', () => paintStars(Number(btn.dataset.star)));
+      btn.addEventListener('mouseleave', () => paintStars(ui.feedbackRating));
+    });
+
+    container.querySelectorAll('[data-fb-tag]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tag = btn.dataset.fbTag;
+        const idx = ui.feedbackTags.indexOf(tag);
+        if (idx === -1) ui.feedbackTags.push(tag);
+        else ui.feedbackTags.splice(idx, 1);
+        btn.classList.toggle('active', idx === -1);
+      });
+    });
+
+    const fbCommentEl = container.querySelector('#fb-comment');
+    if (fbCommentEl) {
+      fbCommentEl.addEventListener('input', (e) => { ui.feedbackComment = e.target.value; });
+    }
     const guestInp = container.querySelector('#order-guest');
     if (guestInp) guestInp.addEventListener('input', (e) => { ui.guestNameInput = e.target.value; });
     const noteInp = container.querySelector('#order-note');
@@ -953,24 +1044,23 @@
     if (fbForm) {
       fbForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const comment = String(new FormData(fbForm).get('comment') || '').trim();
+        const submitBtn = fbForm.querySelector('#fb-submit-btn');
+        const rawComment = String(new FormData(fbForm).get('comment') || '').trim();
+        const tagsText = ui.feedbackTags.length ? ui.feedbackTags.join(', ') : '';
+        const comment = [tagsText, rawComment].filter(Boolean).join(' — ');
         try {
+          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Submitting…'; }
           if (global.CloudSync && global.CloudSync.getStatus().mode === 'cloud') {
             await global.CloudSync.submitFeedback({ tableCode: table.code, rating: ui.feedbackRating, comment });
           }
-          const gUrl = (Store.getState().settings.googleReviewUrl || '').trim();
-          if (ui.feedbackRating >= 4 && gUrl && /^https?:\/\//i.test(gUrl)) {
-            ui.feedbackSubmittedRating = ui.feedbackRating;
-            App.toast(`Thank you for your ${ui.feedbackRating}★ rating!`, 'sage');
-            rerender();
-          } else {
-            ui.feedbackOpen = false;
-            ui.feedbackSubmittedRating = 0;
-            App.toast(`Thank you for your ${ui.feedbackRating}★ feedback!`, 'sage');
-            rerender();
-          }
+          ui.feedbackSubmittedRating = ui.feedbackRating;
+          ui.feedbackTags = [];
+          ui.feedbackComment = '';
+          App.toast(`Thank you for your ${ui.feedbackSubmittedRating}★ rating!`, 'sage');
+          rerender();
         } catch (err) {
           App.toast(err?.message || 'Could not submit feedback', 'accent');
+          if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = `Submit ${ui.feedbackRating}★ Rating`; }
         }
       });
     }
