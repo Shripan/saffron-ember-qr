@@ -2373,8 +2373,8 @@ a { color: inherit; text-decoration: none; }
 
 .login-portal-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
   margin-bottom: 16px;
 }
 
@@ -2412,14 +2412,33 @@ a { color: inherit; text-decoration: none; }
   background: var(--amber-soft);
 }
 
-.login-portal-card.portal-client.active {
+.login-portal-card.portal-restaurant.active {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
 
-.login-portal-card.portal-staff.active {
-  border-color: var(--sage);
-  background: var(--sage-soft);
+.restaurant-id-card {
+  text-align: center;
+  padding: 6px 0;
+}
+
+.restaurant-id-box {
+  background: var(--surface-warm);
+  border: 2px dashed var(--accent);
+  border-radius: 16px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.restaurant-id-value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+  line-height: 1.1;
 }
 
 .login-portal-icon {
@@ -2442,8 +2461,7 @@ a { color: inherit; text-decoration: none; }
 }
 
 .login-portal-card.portal-platform.active .login-portal-sub { color: var(--amber); }
-.login-portal-card.portal-client.active .login-portal-sub { color: var(--accent); }
-.login-portal-card.portal-staff.active .login-portal-sub { color: var(--sage); }
+.login-portal-card.portal-restaurant.active .login-portal-sub { color: var(--accent); }
 
 @media (max-width: 380px) {
   .login-portal-grid {
