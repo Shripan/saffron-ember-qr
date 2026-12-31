@@ -705,8 +705,9 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       return;
     }
 
-    const newOrdersCount = state.orders.filter((o) => !o.paid && o.status === 'placed').length;
-    const alertsCount = state.alerts.filter((a) => !a.resolved).length;
+    const newOrdersCount = state.orders.filter((o) => !o.paid && !o.cancelled && o.status === 'placed').length;
+    const uniqueAlerts = new Set(state.alerts.filter((a) => !a.resolved).map((a) => `${a.tableId}__${a.type}`));
+    const alertsCount = uniqueAlerts.size;
     const kdsBadge = newOrdersCount + alertsCount;
     const pendingReqCount = (cs.staff?.role === 'admin' && Array.isArray(cs.staffRequests)) ? cs.staffRequests.length : 0;
 
@@ -926,7 +927,12 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
   setInterval(() => {
     const route = parseRoute();
-    if (route.view === 'kitchen' || route.view === 'customer') render();
+    if (route.view !== 'kitchen' && route.view !== 'customer') return;
+    // Never interrupt active typing or open modals/drawers during background timestamp refresh
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+    if (document.querySelector('.overlay')) return;
+    render();
   }, 30000);
 
   function syncTopbarHeight() {
