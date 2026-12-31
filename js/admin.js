@@ -103,8 +103,10 @@
 
   function renderAdmin(container) {
     const state = Store.getState();
-    const orders = state.orders;
-    const totalRev = orders.reduce((s, o) => s + Store.calcTotals(Store.calcOrderSubtotal(o)).total, 0);
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const orders = state.orders.filter((o) => !o.cancelled && Number(o.createdAt || 0) >= startOfToday);
+    const totalRev = orders.reduce((s, o) => s + Store.calcTotals(Store.calcOrderSubtotal(o), Number(o.discountAmount || 0)).total, 0);
     const avgOrder = orders.length ? totalRev / orders.length : 0;
     const soldOutCount = state.menu.filter((m) => !m.available).length;
     const specialCount = state.menu.filter((m) => m.chefPick).length;
