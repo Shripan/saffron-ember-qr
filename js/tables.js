@@ -26,7 +26,7 @@
 
     const occupiedCount = state.tables.filter((t) => Store.getTableStatus(t.id).key !== 'available').length;
     const totalSeats = state.tables.reduce((s, t) => s + Number(t.seats || 0), 0);
-    const alertCount = state.alerts.filter((a) => !a.resolved).length;
+    const alertCount = new Set(state.alerts.filter((a) => !a.resolved).map((a) => `${a.tableId}__${a.type}`)).size;
 
     const cards = visible.map((table) => {
       const url = Store.getTableUrl(table);
@@ -289,9 +289,11 @@
 
   function downloadFile(dataUrlOrBlob, filename, isText = false) {
     const a = document.createElement('a');
+    let objUrl = '';
     if (isText) {
       const blob = new Blob([dataUrlOrBlob], { type: 'image/svg+xml;charset=utf-8' });
-      a.href = URL.createObjectURL(blob);
+      objUrl = URL.createObjectURL(blob);
+      a.href = objUrl;
     } else {
       a.href = dataUrlOrBlob;
     }
@@ -299,6 +301,7 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
+    if (objUrl) setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
   }
 
   function bindTableEvents(container) {
