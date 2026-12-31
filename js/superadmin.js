@@ -42,6 +42,7 @@
       const liveUrl = restaurantMenuUrl(r.slug);
       const isActive = r.status === 'active';
       const isCurrent = r.slug === curSlug;
+      const isPrimary = r.id === '00000000-0000-0000-0000-000000000001' || r.slug === 'grill-aroma';
       return `
         <tr>
           <td>
@@ -68,6 +69,9 @@
             <button type="button" class="btn btn-ghost btn-sm" data-sa-copy="${Store.esc(liveUrl)}">Copy Link</button>
             <a href="${Store.esc(liveUrl)}" target="_blank" rel="noopener" class="btn btn-outline btn-sm">↗ Menu</a>
             <button type="button" class="btn btn-dark btn-sm" data-sa-manage="${Store.esc(r.slug)}">⚙️ Manage</button>
+            ${isPrimary
+              ? `<button type="button" class="btn btn-ghost btn-sm" disabled title="Primary restaurant is protected from removal" style="opacity:0.45;cursor:not-allowed;">🔒 Primary</button>`
+              : `<button type="button" class="btn btn-danger btn-sm" data-sa-del="${Store.esc(r.id)}" data-sa-del-slug="${Store.esc(r.slug)}" data-sa-del-name="${Store.esc(r.name)}" title="Permanently remove this restaurant">🗑 Remove</button>`}
           </td>
         </tr>`;
     }).join('');
@@ -278,6 +282,35 @@
     container.querySelectorAll('[data-sa-manage]').forEach((btn) => {
       btn.addEventListener('click', () => {
         global.CloudSync.switchRestaurant(btn.dataset.saManage, '#/admin');
+      });
+    });
+
+    container.querySelectorAll('[data-sa-del]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.saDel;
+        const slug = btn.dataset.saDelSlug || '';
+        const name = btn.dataset.saDelName || slug;
+        const typed = prompt(
+          `Permanently remove "${name}" and ALL its tables, menu items, orders, alerts, feedback & staff links?\n\nThis cannot be undone. Type "${slug}" to confirm:`
+        );
+        if (typed === null) return;
+        if (typed.trim().toLowerCase() !== slug.toLowerCase()) {
+          App.toast(`Deletion cancelled — slug did not match "${slug}".`, 'accent');
+          return;
+        }
+        try {
+          btn.disabled = true;
+          btn.textContent = 'Removing…';
+          await global.CloudSync.deleteRestaurant(id);
+          App.toast(`Removed "${name}" permanently.`, 'sage');
+          if (curSlug === slug) {
+            global.CloudSync.switchRestaurant('grill-aroma', '#/superadmin');
+          }
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = '🗑 Remove';
+          App.toast(err?.message || 'Failed to remove restaurant', 'accent');
+        }
       });
     });
   }
