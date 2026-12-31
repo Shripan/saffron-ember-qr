@@ -146,6 +146,32 @@
         </div>`
       : '';
 
+    const myActiveAlertsRaw = state.alerts.filter((a) => a.tableId === (table.tableId || table.id) && !a.resolved);
+    const myAlertByType = {};
+    myActiveAlertsRaw.forEach((a) => {
+      if (!myAlertByType[a.type]) myAlertByType[a.type] = { ...a, count: 1 };
+      else {
+        myAlertByType[a.type].count += 1;
+        if (Number(a.createdAt || 0) > Number(myAlertByType[a.type].createdAt || 0)) {
+          myAlertByType[a.type].createdAt = a.createdAt;
+        }
+      }
+    });
+    const myAlerts = Object.values(myAlertByType);
+    const myAlertsHTML = myAlerts.length
+      ? `<div class="customer-alert-strip">
+          ${myAlerts.map((a) => {
+            const icon = a.type === 'water' ? '💧' : a.type === 'bill' ? '🧾' : '🔔';
+            const lbl = a.type === 'water' ? 'Water requested' : a.type === 'bill' ? 'Bill requested' : 'Waiter notified';
+            return `
+              <div class="customer-alert-row">
+                <span class="small fw-600">${icon} ${lbl}${a.count > 1 ? ` <span class="badge badge-accent" style="padding:1px 6px;font-size:0.65rem;">${a.count}×</span>` : ''} <span class="xs muted" style="font-weight:500;">· ${Store.timeAgo(a.createdAt)}</span></span>
+                ${a.type !== 'bill' ? `<button type="button" class="btn btn-outline btn-sm" data-act="ping-again" data-type="${Store.esc(a.type)}" style="padding:3px 10px;font-size:0.74rem;">Ping Again</button>` : ''}
+              </div>`;
+          }).join('')}
+        </div>`
+      : '';
+
     const trackerHTML = activeOrders.length
       ? activeOrders.map((ord) => {
           const meta = STATUS_META[ord.status] || STATUS_META.placed;
@@ -369,6 +395,8 @@
           <span class="small fw-600" style="color:var(--sage);">🎁 Use code <strong class="mono">${Store.esc(state.settings.promoCode)}</strong> for <strong>${state.settings.promoDiscountPct}% OFF</strong>${Number(state.settings.promoMinOrder) > 0 ? ` on orders above ${Store.formatMoney(state.settings.promoMinOrder)}` : ''}!</span>
           ${Number(state.settings.freeParcelOver) > 0 ? `<span class="badge badge-sage">Free Parcel over ${Store.formatMoney(state.settings.freeParcelOver)}</span>` : ''}
         </div>` : '')}
+
+      ${myAlertsHTML}
 
       ${trackerHTML}
 
@@ -939,21 +967,41 @@
       });
     }
 
-    // Waiter & Water actions
+    // Waiter & Water actions (instant repeat ping support)
+    const triggerServiceAlert = (type, msg, okLabel, tone) => {
+      const res = Store.sendAlert(table, type, msg, activeSig);
+      if (res && res.cooldown) {
+        App.toast(`Already notified! You can ping again in a few seconds.`, 'accent');
+      } else if (res && res.count > 1) {
+        App.toast(`${okLabel} (reminder #${res.count} sent!)`, tone);
+      } else {
+        App.toast(okLabel, tone);
+      }
+      rerender();
+    };
+
     const callWaiter = container.querySelector('[data-act="call-waiter"]');
     if (callWaiter) {
       callWaiter.addEventListener('click', () => {
-        Store.sendAlert(table, 'waiter', 'Diner called a waiter', activeSig);
-        App.toast(`Waiter alerted for ${table.name}`, 'accent');
+        triggerServiceAlert('waiter', 'Diner called a waiter', `🔔 Waiter alerted for ${table.name}`, 'accent');
       });
     }
     const reqWater = container.querySelector('[data-act="request-water"]');
     if (reqWater) {
       reqWater.addEventListener('click', () => {
-        Store.sendAlert(table, 'water', 'Requested drinking water', activeSig);
-        App.toast(`Water request sent for ${table.name}`, 'sage');
+        triggerServiceAlert('water', 'Requested drinking water', `💧 Water request sent for ${table.name}`, 'sage');
       });
     }
+    container.querySelectorAll('[data-act="ping-again"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const type = btn.dataset.type;
+        if (type === 'water') {
+          triggerServiceAlert('water', 'Requested drinking water', `💧 Water reminder sent for ${table.name}`, 'sage');
+        } else {
+          triggerServiceAlert('waiter', 'Diner called a waiter', `🔔 Waiter reminder sent for ${table.name}`, 'accent');
+        }
+      });
+    });
 
     // Bill actions
     const pingBill = container.querySelector('[data-act="ping-bill"]');
