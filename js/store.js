@@ -279,27 +279,30 @@
     }
   });
 
-  // Gentle synthesized notification chime via Web Audio API
+  // Crisp synthesized notification chime via Web Audio API
   function playChime(kind = 'order') {
     if (!state.settings.soundEnabled) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const now = ctx.currentTime;
-      const notes = kind === 'alert' ? [660, 880] : [523.25, 659.25, 783.99];
+      const notes = kind === 'alert' ? [880, 1174.66, 880] : [523.25, 659.25, 783.99];
+      const peak = kind === 'alert' ? 0.2 : 0.12;
+      const step = kind === 'alert' ? 0.13 : 0.11;
       notes.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
+        osc.type = kind === 'alert' ? 'triangle' : 'sine';
         osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.001, now + i * 0.11);
-        gain.gain.exponentialRampToValueAtTime(0.11, now + i * 0.11 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.11 + 0.34);
+        gain.gain.setValueAtTime(0.001, now + i * step);
+        gain.gain.exponentialRampToValueAtTime(peak, now + i * step + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * step + 0.32);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now + i * 0.11);
-        osc.stop(now + i * 0.11 + 0.36);
+        osc.start(now + i * step);
+        osc.stop(now + i * step + 0.35);
       });
     } catch (_) { /* autoplay blocked */ }
   }
@@ -642,13 +645,14 @@
 
     sendAlert(table, type, message, tableToken) {
       const tableId = table.tableId || table.id;
-      const existing = state.alerts.find((a) => a.tableId === tableId && a.type === type && !a.resolved);
-      if (existing) {
-        existing.createdAt = Date.now();
-        existing.message = message;
-        commit('alert', 'alert');
-        return;
+      const existingSame = state.alerts.filter((a) => a.tableId === tableId && a.type === type && !a.resolved);
+      const latest = existingSame.reduce((acc, cur) => (!acc || cur.createdAt > acc.createdAt ? cur : acc), null);
+      // Only guard accidental < 4s double-taps; repeat pings after 4s always push a fresh Realtime alert to staff!
+      if (latest && (Date.now() - Number(latest.createdAt || 0)) < 4000) {
+        return { sent: false, cooldown: true, count: existingSame.length };
       }
+      const pingNo = existingSame.length + 1;
+      const msgText = pingNo > 1 ? `${message} (reminder #${pingNo})` : message;
       const alertObj = {
         id: uid('al'),
         tableId,
@@ -656,7 +660,7 @@
         tableName: table.name,
         tableToken: tableToken || table.token || '',
         type,
-        message,
+        message: msgText,
         createdAt: Date.now(),
         resolved: false
       };
@@ -665,17 +669,23 @@
         runCloud(cloud.createAlert(alertObj));
       }
       commit('alert', 'alert');
+      return { sent: true, count: pingNo, alert: alertObj };
     },
 
     resolveAlert(alertId) {
       const al = state.alerts.find((a) => a.id === alertId);
-      if (al) {
-        al.resolved = true;
-        if (isCloudLive() && cloud.isStaff()) {
+      if (!al) return;
+      const { tableId, type } = al;
+      const matching = state.alerts.filter((a) => a.tableId === tableId && a.type === type && !a.resolved);
+      matching.forEach((a) => { a.resolved = true; });
+      if (isCloudLive() && cloud.isStaff()) {
+        if (cloud.resolveAlertsForTableType) {
+          runCloud(cloud.resolveAlertsForTableType(tableId, type));
+        } else {
           runCloud(cloud.resolveAlert(alertId));
         }
-        commit('alert-resolved');
       }
+      commit('alert-resolved');
     },
 
     resetDemoData() {
