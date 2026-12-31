@@ -116,11 +116,11 @@
             <div class="flex items-center justify-between gap-2 wrap">
               <div>
                 <div class="fw-700" style="color:var(--sage);">Signed in as ${Store.esc(cs.staff.displayName)}</div>
-                <div class="xs muted">Role: <strong>${Store.esc(cs.staff.role)}</strong> · ${Store.esc(cs.staff.email)}</div>
+                <div class="xs muted">Role: <strong>${cs.isSuperAdmin ? 'Platform Admin' : (cs.staff.role === 'owner' ? 'Restaurant Owner' : cs.staff.role)}</strong> · ${Store.esc(cs.staff.email)}</div>
               </div>
               <button class="btn btn-outline btn-sm" id="btn-staff-logout">Sign Out</button>
             </div>
-            ${cs.staff.role === 'admin' ? `
+            ${(cs.isSuperAdmin || cs.staff.role === 'owner' || cs.staff.role === 'admin') ? `
               <div class="flex gap-2 wrap" style="margin-top:12px;">
                 <button class="btn btn-dark btn-sm" id="btn-seed-cloud">☁ Upload Demo Menu &amp; Tables to Cloud</button>
               </div>` : ''}
@@ -294,12 +294,16 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
             <div class="login-role-list">
               <div class="login-role-item">
-                <div class="fw-700 small">👑 Admin / Owner</div>
-                <div class="xs" style="color:rgba(250,246,240,0.72);">Full access to Menu &amp; Photos, Table QR Studio, Kitchen Board, Billing &amp; Settings.</div>
+                <div class="fw-700 small">👑 Restaurant Owner</div>
+                <div class="xs" style="color:rgba(250,246,240,0.72);">Manage only your own restaurant: menu, photos, prices, Table QR Studio, kitchen &amp; staff.</div>
               </div>
               <div class="login-role-item">
                 <div class="fw-700 small">🍳 Kitchen Staff</div>
                 <div class="xs" style="color:rgba(250,246,240,0.72);">Live incoming orders, status tracking, and waiter / water / bill alerts.</div>
+              </div>
+              <div class="login-role-item" style="border-color:rgba(245,158,11,0.38);background:rgba(245,158,11,0.12);">
+                <div class="fw-700 small">⚡ Platform Admin</div>
+                <div class="xs" style="color:rgba(250,246,240,0.78);">Full master access across all client restaurants, plans &amp; onboarding.</div>
               </div>
             </div>
           </div>
@@ -320,7 +324,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
           ${ui.loginTab === 'signin' ? `
             <div class="flex gap-2" style="margin-bottom:14px;">
-              <button type="button" class="filter-pill ${ui.loginRoleHint === 'admin' ? 'active' : ''}" data-role-tab="admin" style="flex:1;">Admin / Owner</button>
+              <button type="button" class="filter-pill ${ui.loginRoleHint === 'admin' ? 'active' : ''}" data-role-tab="admin" style="flex:1;">Owner / Admin</button>
               <button type="button" class="filter-pill ${ui.loginRoleHint === 'kitchen' ? 'active' : ''}" data-role-tab="kitchen" style="flex:1;">Kitchen Staff</button>
             </div>
           ` : ''}
@@ -331,7 +335,14 @@ on conflict (user_id) do update set role = 'admin';</textarea>
           ${isConnecting
             ? `<div class="card" style="padding:20px;text-align:center;"><span class="badge badge-amber">Connecting to Supabase Auth…</span></div>`
             : cs.mode === 'cloud'
-              ? isSignedInNonStaff
+              ? cs.wrongRestaurant
+                ? `<div class="alerts-banner" style="background:var(--danger-soft);border-color:#fca5a5;margin:0 0 14px;">
+                    <div class="fw-700 small" style="color:var(--danger);">🔒 Wrong Restaurant Portal</div>
+                    <div class="xs muted" style="margin-top:4px;">Your account (<strong>${Store.esc(cs.user?.email || '')}</strong>) belongs to <strong>${Store.esc(cs.myRestaurantSlug || 'another restaurant')}</strong> and cannot access <strong>${Store.esc(cs.restaurant?.name || cs.restaurantSlug)}</strong>.</div>
+                  </div>
+                  ${cs.myRestaurantSlug ? `<button type="button" class="btn btn-primary btn-lg" style="width:100%;margin-bottom:8px;" id="lock-go-my-rest">← Go to My Restaurant</button>` : ''}
+                  <button type="button" class="btn btn-outline btn-sm" style="width:100%;" id="lock-signout-btn">Sign Out</button>`
+                : isSignedInNonStaff
                 ? `<div class="alerts-banner" style="background:var(--amber-soft);border-color:#f3cf80;margin:0 0 14px;">
                     <div class="fw-700 small" style="color:var(--amber);">⏳ Waiting for Admin Approval</div>
                     <div class="xs muted" style="margin-top:4px;">Your request for <strong>${Store.esc(cs.user?.email || 'this account')}</strong> is pending review by the Restaurant Admin. Once approved inside Settings, you can sign in right here — no email confirmation needed.</div>
@@ -351,7 +362,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
                         <label for="su-role">Request Access As</label>
                         <select id="su-role" class="select" name="requestedRole">
                           <option value="kitchen">Kitchen Staff (Orders &amp; Alerts)</option>
-                          <option value="admin">Admin / Owner (Full Settings)</option>
+                          <option value="owner">Restaurant Owner (This Restaurant Only)</option>
                         </select>
                       </div>
                       <div class="field">
@@ -530,6 +541,13 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       copyUidBtn.addEventListener('click', () => {
         navigator.clipboard?.writeText(cs.user?.uid || '')
           .then(() => toast('Copied User UID', 'sage'));
+      });
+    }
+
+    const goMyRestBtn = mainEl.querySelector('#lock-go-my-rest');
+    if (goMyRestBtn && cs.myRestaurantSlug) {
+      goMyRestBtn.addEventListener('click', () => {
+        global.CloudSync.switchRestaurant(cs.myRestaurantSlug, '#/admin');
       });
     }
 
@@ -714,7 +732,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const uniqueAlerts = new Set(state.alerts.filter((a) => !a.resolved).map((a) => `${a.tableId}__${a.type}`));
     const alertsCount = uniqueAlerts.size;
     const kdsBadge = newOrdersCount + alertsCount;
-    const pendingReqCount = (cs.staff?.role === 'admin' && Array.isArray(cs.staffRequests)) ? cs.staffRequests.length : 0;
+
 
     const firstTable = state.tables[0]?.code || 'T-01';
     const customerHref = route.view === 'customer' ? window.location.hash || `#/table/${route.tableCode}` : `#/table/${firstTable}`;
@@ -723,8 +741,9 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const isLoginRoute = route.view === 'login';
     const isSuperAdminRoute = route.view === 'superadmin';
     const isSuperAdmin = Boolean(cs.isSuperAdmin);
-    const isStaffAuthed = Boolean(cs.staff && (cs.staff.role === 'admin' || cs.staff.role === 'kitchen'));
-    const isAdminAuthed = Boolean(cs.staff && cs.staff.role === 'admin');
+    const isStaffAuthed = Boolean(cs.staff && (cs.staff.role === 'owner' || cs.staff.role === 'admin' || cs.staff.role === 'kitchen'));
+    const isAdminAuthed = Boolean(isSuperAdmin || (cs.staff && (cs.staff.role === 'owner' || cs.staff.role === 'admin')));
+    const pendingReqCount = (isAdminAuthed && Array.isArray(cs.staffRequests)) ? cs.staffRequests.length : 0;
 
     // Super Admin gate
     if (isSuperAdminRoute && !isSuperAdmin) {
@@ -758,7 +777,17 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
     document.body.classList.toggle('staff-mode', !isGuest && isStaffAuthed);
     const brandSub = document.querySelector('.brand-sub');
-    if (brandSub) brandSub.textContent = isGuest ? 'Dine-In Table Menu' : (staffLocked ? 'Staff & Admin Login' : `Staff Portal · ${cs.staff.role.toUpperCase()}`);
+    if (brandSub) {
+      brandSub.textContent = isGuest
+        ? 'Dine-In Table Menu'
+        : staffLocked
+          ? 'Owner, Staff & Admin Login'
+          : isSuperAdmin
+            ? '⚡ Platform Admin'
+            : isAdminAuthed
+              ? 'Restaurant Owner'
+              : 'Kitchen Staff';
+    }
 
     const cachedPub = isGuest && global.CustomerView?.getCachedTable ? global.CustomerView.getCachedTable(route.tableCode) : null;
     const activeTable = isGuest ? (cachedPub || Store.getTableByCode(route.tableCode) || {
@@ -778,7 +807,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       } else {
         syncPill.style.display = '';
         if (cs.mode === 'cloud') {
-          syncPill.innerHTML = `<span class="live-dot"></span> ${cs.staff ? `Supabase · ${Store.esc(cs.staff.role)}` : 'Supabase Live'}`;
+          syncPill.innerHTML = `<span class="live-dot"></span> ${isSuperAdmin ? 'Platform Admin' : (isAdminAuthed ? 'Owner' : 'Kitchen')}`;
           syncPill.className = 'live-pill';
           syncPill.style.background = '';
           syncPill.style.color = '';
@@ -848,9 +877,9 @@ on conflict (user_id) do update set role = 'admin';</textarea>
             Kitchen Board ${kdsBadge > 0 ? `<span class="nav-badge">${kdsBadge}</span>` : ''}
           </a>
           <a href="#/admin" class="nav-tab ${route.view === 'admin' ? 'active' : ''}">
-            Staff Settings ${pendingReqCount > 0 ? `<span class="nav-badge">${pendingReqCount}</span>` : ''}
+            Restaurant Settings ${pendingReqCount > 0 ? `<span class="nav-badge">${pendingReqCount}</span>` : ''}
           </a>
-          ${isSuperAdmin ? `<a href="#/superadmin" class="nav-tab ${route.view === 'superadmin' ? 'active' : ''}">⚡ SaaS Admin</a>` : ''}
+          ${isSuperAdmin ? `<a href="#/superadmin" class="nav-tab ${route.view === 'superadmin' ? 'active' : ''}">⚡ Platform Admin</a>` : ''}
         `
         : `
           <a href="${Store.esc(customerHref)}" class="nav-tab">← Menu</a>
