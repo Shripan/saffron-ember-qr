@@ -204,7 +204,7 @@
         }).join('')
       : '';
 
-    const isAdminViewer = Boolean(cloudStatus.staff && cloudStatus.staff.role === 'admin');
+    const isAdminViewer = Boolean(cloudStatus.isSuperAdmin || (cloudStatus.staff && (cloudStatus.staff.role === 'owner' || cloudStatus.staff.role === 'admin')));
     const menuCards = filtered.length
       ? filtered.map((item) => {
           const qty = cartQtyForDish(cart, item.id);
