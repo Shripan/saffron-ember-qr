@@ -366,7 +366,9 @@
     if (!base.endsWith('/') && !base.toLowerCase().endsWith('.html')) {
       base += '/';
     }
-    return `${base}?table=${encodeURIComponent(table.code)}&sig=${encodeURIComponent(table.token)}`;
+    const slug = global.CloudSync?.getStatus?.().restaurantSlug || 'grill-aroma';
+    const rParam = slug && slug !== 'grill-aroma' ? `r=${encodeURIComponent(slug)}&` : '';
+    return `${base}?${rParam}table=${encodeURIComponent(table.code)}&sig=${encodeURIComponent(table.token)}`;
   }
 
   function getTableByCode(code) {
@@ -391,8 +393,11 @@
     return calcTotals(sub, disc).total;
   }
 
-  // Cart storage per table (kept in localStorage separately so drafts don't clobber kitchen)
-  const cartKey = (tableCode) => `tableqr_cart_${tableCode}`;
+  // Cart storage per restaurant + table (kept in localStorage separately so drafts don't collide across SaaS tenants)
+  const cartKey = (tableCode) => {
+    const slug = global.CloudSync?.getStatus?.().restaurantSlug || 'grill-aroma';
+    return `tableqr_cart_${slug}_${tableCode}`;
+  };
   function getCart(tableCode) {
     try {
       return JSON.parse(localStorage.getItem(cartKey(tableCode)) || '[]');
