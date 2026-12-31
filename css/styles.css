@@ -2346,6 +2346,121 @@ a { color: inherit; text-decoration: none; }
   border: 1px solid rgba(255, 255, 255, 0.13);
 }
 
+.login-role-item-btn {
+  width: 100%;
+  text-align: left;
+  color: #faf6f0;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.login-role-item-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.login-hero-tag {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(250, 246, 240, 0.88);
+  white-space: nowrap;
+}
+
+.login-portal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.login-portal-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 11px 6px;
+  border-radius: 14px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--bg-alt);
+  color: var(--ink-2);
+  text-align: center;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.login-portal-card:hover {
+  background: var(--surface-warm);
+  border-color: var(--ink-3);
+}
+
+.login-portal-card.active {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--accent);
+  box-shadow: var(--elev-1);
+}
+
+.login-portal-card.portal-platform.active {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.login-portal-card.portal-client.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.login-portal-card.portal-staff.active {
+  border-color: var(--sage);
+  background: var(--sage-soft);
+}
+
+.login-portal-icon {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.login-portal-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.login-portal-sub {
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--ink-3);
+  line-height: 1.1;
+}
+
+.login-portal-card.portal-platform.active .login-portal-sub { color: var(--amber); }
+.login-portal-card.portal-client.active .login-portal-sub { color: var(--accent); }
+.login-portal-card.portal-staff.active .login-portal-sub { color: var(--sage); }
+
+@media (max-width: 380px) {
+  .login-portal-grid {
+    grid-template-columns: 1fr;
+  }
+  .login-portal-card {
+    flex-direction: row;
+    justify-content: flex-start;
+    padding: 10px 12px;
+    gap: 10px;
+    text-align: left;
+  }
+  .login-portal-sub {
+    margin-left: auto;
+  }
+}
+
 /* Empty State & Footer */
 .empty-state {
   border: 1px dashed var(--hairline-strong);
