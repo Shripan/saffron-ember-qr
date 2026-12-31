@@ -107,6 +107,7 @@
     const totalRev = orders.reduce((s, o) => s + Store.calcTotals(Store.calcOrderSubtotal(o)).total, 0);
     const avgOrder = orders.length ? totalRev / orders.length : 0;
     const soldOutCount = state.menu.filter((m) => !m.available).length;
+    const specialCount = state.menu.filter((m) => m.chefPick).length;
 
     const rows = state.menu.map((item) => `
       <tr>
@@ -120,7 +121,7 @@
             <div>
               <div class="fw-700">${Store.esc(item.name)}</div>
               <div class="flex items-center gap-2 wrap" style="margin-top:2px;">
-                <span class="xs muted">${item.veg ? 'Veg' : 'Non-Veg'}${item.spicy ? ' · Spicy' : ''}${item.chefPick ? " · Chef's Pick" : ''}</span>
+                <span class="xs muted">${item.veg ? 'Veg' : 'Non-Veg'}${item.spicy ? ' · Spicy' : ''}${item.chefPick ? ' · ★ House Special' : ''}</span>
                 ${item.comboUpsell ? `<span class="badge badge-amber" style="padding:1px 6px;font-size:0.65rem;">✨ Pair-It Upsell</span>` : ''}
                 <button type="button" class="btn btn-ghost btn-sm" data-a-act="edit" data-id="${Store.esc(item.id)}" style="padding:1px 7px;font-size:0.71rem;border:1px solid var(--line);color:var(--ink-2);">
                   ${Array.isArray(item.addons) && item.addons.length ? `🧩 ${item.addons.length} add-on${item.addons.length > 1 ? 's' : ''}` : '+ Add-ons'}
@@ -147,14 +148,19 @@
             }
           </div>
         </td>
-        <td class="muted small">${Store.esc(item.prepTime || '12 min')}</td>
+        <td class="muted small" style="white-space:nowrap;">${Store.esc(item.prepTime || '12 min')}</td>
+        <td>
+          <button type="button" class="btn btn-sm" data-a-special="${Store.esc(item.id)}" aria-pressed="${item.chefPick ? 'true' : 'false'}" title="Show / Hide in House Signatures strip on customer menu" style="${item.chefPick ? 'background:var(--amber-soft);color:var(--amber);border:1px solid #f0cb7a;' : 'background:var(--surface);color:var(--ink-2);border:1px solid var(--line);'}">
+            ${item.chefPick ? '★ Special' : '☆ Set'}
+          </button>
+        </td>
         <td>
           <label class="switch" title="Toggle In Stock / Sold Out">
             <input type="checkbox" data-a-stock="${Store.esc(item.id)}" ${item.available ? 'checked' : ''} />
             <span class="slider"></span>
           </label>
         </td>
-        <td style="text-align:right;">
+        <td style="text-align:right;white-space:nowrap;">
           <button class="btn btn-ghost btn-sm" data-a-act="edit" data-id="${Store.esc(item.id)}">Edit</button>
           <button class="btn btn-ghost btn-sm" style="color:var(--danger)" data-a-act="del" data-id="${Store.esc(item.id)}">Delete</button>
         </td>
@@ -330,7 +336,7 @@
       </section>
 
       <div class="flex items-center justify-between gap-2 wrap" style="margin:0 0 12px;">
-        <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Menu Catalog <span class="badge badge-neutral" style="vertical-align:middle;margin-left:6px;font-size:0.72rem;">${state.menu.length} ${state.menu.length === 1 ? 'dish' : 'dishes'}</span></h2>
+        <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Menu Catalog <span class="badge badge-neutral" style="vertical-align:middle;margin-left:6px;font-size:0.72rem;">${state.menu.length} ${state.menu.length === 1 ? 'dish' : 'dishes'}</span> <span class="badge badge-amber" style="vertical-align:middle;margin-left:4px;font-size:0.72rem;">★ ${specialCount} House Special${specialCount === 1 ? '' : 's'}</span></h2>
         <button type="button" class="btn btn-outline btn-sm" data-a-act="open-add">+ Full Dish Form</button>
       </div>
 
@@ -402,7 +408,7 @@
                 <input type="checkbox" name="spicy" /> Spicy
               </label>
               <label class="flex items-center gap-1 small fw-600" style="text-transform:none;">
-                <input type="checkbox" name="chefPick" /> Chef's Pick
+                <input type="checkbox" name="chefPick" /> ★ House Special
               </label>
               <label class="flex items-center gap-1 small fw-600" style="text-transform:none;color:var(--amber);">
                 <input type="checkbox" name="comboUpsell" /> ✨ Pair-It Upsell
@@ -422,11 +428,12 @@
               <th>Price</th>
               <th>Half Dish (${Store.esc(state.settings.currency)})</th>
               <th>Prep</th>
+              <th>House Special</th>
               <th>In Stock</th>
               <th style="text-align:right;">Actions</th>
             </tr>
           </thead>
-          <tbody>${rows || `<tr><td colspan="7" style="text-align:center;padding:28px 16px;">
+          <tbody>${rows || `<tr><td colspan="8" style="text-align:center;padding:28px 16px;">
             <div class="fw-700" style="margin-bottom:4px;">No dishes on the menu yet</div>
             <div class="small muted" style="margin-bottom:12px;">Add your first dish with photo, category, full &amp; half prices to publish it live to every table QR.</div>
             <button type="button" class="btn btn-primary btn-sm" data-a-act="open-add">+ Add Your First Dish</button>
@@ -657,7 +664,7 @@
                 <code class="xs mono muted" title="${Store.esc(m.userId)}">${Store.esc(shortUid)}</code>
               </td>
               <td class="xs muted">${Store.esc(joined)}</td>
-              <td style="text-align:right;">
+              <td style="text-align:right;white-space:nowrap;">
                 ${isMe
                   ? `<span class="xs muted">Current Admin</span>`
                   : `<div class="flex gap-1 items-center" style="justify-content:flex-end;">
@@ -839,7 +846,7 @@
                   <input type="checkbox" name="spicy" ${item?.spicy ? 'checked' : ''} /> Spicy
                 </label>
                 <label class="flex items-center gap-2 small fw-600" style="text-transform:none;">
-                  <input type="checkbox" name="chefPick" ${item?.chefPick ? 'checked' : ''} /> Chef's Pick
+                  <input type="checkbox" name="chefPick" ${item?.chefPick ? 'checked' : ''} /> ★ House Special
                 </label>
                 <label class="flex items-center gap-2 small fw-600" style="text-transform:none;color:var(--amber);">
                   <input type="checkbox" name="comboUpsell" ${item?.comboUpsell ? 'checked' : ''} /> ✨ Pair-It Upsell (show in Cart)
@@ -888,6 +895,17 @@
         } finally {
           inp.value = '';
         }
+      });
+    });
+
+    container.querySelectorAll('[data-a-special]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.aSpecial;
+        const item = Store.getState().menu.find((m) => m.id === id);
+        if (!item) return;
+        const nextVal = !item.chefPick;
+        Store.updateMenuItem(id, { chefPick: nextVal });
+        App.toast(nextVal ? `★ "${item.name}" added to House Specials!` : `"${item.name}" removed from House Specials`, nextVal ? 'sage' : undefined);
       });
     });
 
