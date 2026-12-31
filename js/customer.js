@@ -14,6 +14,8 @@
     feedbackSubmittedRating: 0,
     feedbackRating: 5,
     promoInput: '',
+    guestNameInput: '',
+    orderNoteInput: '',
     placingOrder: false,
     customItemId: null,
     customDefaultParcel: false,
@@ -668,11 +670,11 @@
 
                 <div class="field">
                   <label for="order-guest">Your Name (Optional)</label>
-                  <input id="order-guest" class="input" placeholder="e.g., Priya" />
+                  <input id="order-guest" class="input" placeholder="e.g., Priya" value="${Store.esc(ui.guestNameInput || '')}" />
                 </div>
                 <div class="field">
                   <label for="order-note">Note for the Kitchen</label>
-                  <textarea id="order-note" class="textarea" placeholder="Allergies, pacing preferences, birthday candle..."></textarea>
+                  <textarea id="order-note" class="textarea" placeholder="Allergies, pacing preferences, birthday candle...">${Store.esc(ui.orderNoteInput || '')}</textarea>
                 </div>
 
                 <div class="card" style="padding:14px;background:var(--surface-warm);">
@@ -935,6 +937,11 @@
     container.querySelectorAll('[data-star]').forEach((btn) =>
       btn.addEventListener('click', () => { ui.feedbackRating = Number(btn.dataset.star); rerender(); })
     );
+    const guestInp = container.querySelector('#order-guest');
+    if (guestInp) guestInp.addEventListener('input', (e) => { ui.guestNameInput = e.target.value; });
+    const noteInp = container.querySelector('#order-note');
+    if (noteInp) noteInp.addEventListener('input', (e) => { ui.orderNoteInput = e.target.value; });
+
     const applyPromoBtn = container.querySelector('[data-act="apply-promo"]');
     if (applyPromoBtn) {
       applyPromoBtn.addEventListener('click', () => {
@@ -1107,9 +1114,11 @@
         const promoCode = placeBtn.dataset.promoCode || '';
         const discountAmount = Number(placeBtn.dataset.discountAmt || 0);
 
-        // Close drawer & clear promo BEFORE Store.placeOrder emits so the page renders ONCE cleanly (no empty-drawer flash/glitch!)
+        // Close drawer & clear draft inputs BEFORE Store.placeOrder emits so the page renders ONCE cleanly (no empty-drawer flash/glitch!)
         ui.cartOpen = false;
         ui.promoInput = '';
+        ui.guestNameInput = '';
+        ui.orderNoteInput = '';
         const order = Store.placeOrder({ table, tableToken: activeSig, guestName, note, items: cart, promoCode, discountAmount });
         ui.placingOrder = false;
 
@@ -1124,6 +1133,7 @@
     const cForm = container.querySelector('#customize-form');
     if (cForm) {
       const item = Store.getState().menu.find((m) => m.id === ui.customItemId);
+      if (!item) return;
       const parcelFee = Number(Store.getState().settings.parcelCharge ?? 20);
       const qVal = cForm.querySelector('#cust-q-val');
       const qInp = cForm.querySelector('#cust-q-input');
@@ -1133,7 +1143,8 @@
         const portion = cForm.querySelector('input[name="portion"]:checked')?.value || 'full';
         const basePrice = portion === 'half' && item.halfAvailable && item.halfPrice != null ? Number(item.halfPrice) : Number(item.price);
         const isParcel = cForm.querySelector('input[name="serveMode"]:checked')?.value === 'parcel';
-        const checked = Array.from(cForm.querySelectorAll('input[name="addon"]:checked')).map((el) => item.addons[Number(el.value)]);
+        const addonsArr = Array.isArray(item.addons) ? item.addons : [];
+        const checked = Array.from(cForm.querySelectorAll('input[name="addon"]:checked')).map((el) => addonsArr[Number(el.value)]).filter(Boolean);
         const adSum = checked.reduce((s, a) => s + Number(a.price || 0), 0);
         const unit = basePrice + adSum + (isParcel ? parcelFee : 0);
         const lbl = portion === 'half' ? 'Half ' : '';
