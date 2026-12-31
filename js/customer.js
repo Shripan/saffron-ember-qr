@@ -185,7 +185,7 @@
                   <div class="flex items-center gap-1 wrap" style="margin-bottom:4px;">
                     <span class="badge ${item.veg ? 'badge-sage' : 'badge-danger'}" style="padding:2px 7px;font-size:0.68rem;">${item.veg ? 'VEG' : 'NON-VEG'}</span>
                     ${popularIds.has(item.id) ? '<span class="badge badge-danger" style="padding:2px 7px;font-size:0.68rem;">🔥 Bestseller</span>' : ''}
-                    ${item.chefPick ? '<span class="badge badge-amber" style="padding:2px 7px;font-size:0.68rem;">★ Chef\'s Pick</span>' : ''}
+                    ${item.chefPick ? '<span class="badge badge-amber" style="padding:2px 7px;font-size:0.68rem;">★ House Special</span>' : ''}
                     ${item.spicy ? '<span class="badge badge-accent" style="padding:2px 7px;font-size:0.68rem;">🌶 Spicy</span>' : ''}
                   </div>
                   <h3 class="dish-title">${Store.esc(item.name)}</h3>
@@ -268,7 +268,7 @@
         </div>`
       : '';
 
-    const signatureDishes = state.menu.filter((m) => m.chefPick && m.available).slice(0, 4);
+    const signatureDishes = state.menu.filter((m) => m.chefPick && m.available).slice(0, 12);
     const showFeatured = !ui.search.trim() && ui.category === 'All' && ui.diet === 'all' && signatureDishes.length > 0;
     const featuredHTML = showFeatured
       ? `<section class="featured-section">
