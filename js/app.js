@@ -659,14 +659,18 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
     const markEl = document.getElementById('brand-initial');
     if (markEl) {
-      if (logoUrl && (logoUrl.startsWith('http') || logoUrl.startsWith('data:image/'))) {
-        markEl.innerHTML = `<img src="${Store.esc(logoUrl)}" alt="${Store.esc(name)} logo" />`;
-      } else {
-        markEl.textContent = name.charAt(0).toUpperCase();
+      const nextKey = (logoUrl && (logoUrl.startsWith('http') || logoUrl.startsWith('data:image/'))) ? `img:${logoUrl}` : `char:${name.charAt(0).toUpperCase()}`;
+      if (markEl.dataset.logoKey !== nextKey) {
+        markEl.dataset.logoKey = nextKey;
+        if (nextKey.startsWith('img:')) {
+          markEl.innerHTML = `<img src="${Store.esc(logoUrl)}" alt="${Store.esc(name)} logo" />`;
+        } else {
+          markEl.textContent = name.charAt(0).toUpperCase();
+        }
       }
     }
 
-    // Update browser tab favicon dynamically when a custom logo is set
+    // Update browser tab favicon dynamically only when URL actually changes
     let fav = document.querySelector('link[rel="icon"]');
     if (logoUrl && (logoUrl.startsWith('http') || logoUrl.startsWith('data:image/'))) {
       if (!fav) {
@@ -674,7 +678,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
         fav.rel = 'icon';
         document.head.appendChild(fav);
       }
-      fav.href = logoUrl;
+      if (fav.getAttribute('href') !== logoUrl) fav.setAttribute('href', logoUrl);
     }
   }
 
@@ -912,10 +916,19 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     renderCloudModal();
   }
 
+  // Coalesce burst updates (e.g., cloud sync + store emit) into ONE smooth paint frame
+  let renderRaf = null;
+  function scheduleRender() {
+    if (renderRaf !== null) return;
+    renderRaf = requestAnimationFrame(() => {
+      renderRaf = null;
+      render();
+    });
+  }
+
   window.addEventListener('hashchange', render);
 
   Store.subscribe((_, reason) => {
-    render();
     if (reason === 'new-order') {
       const route = parseRoute();
       if (route.view !== 'customer') toast('New table order arrived in Kitchen!', 'accent');
@@ -923,6 +936,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       const route = parseRoute();
       if (route.view !== 'customer') toast('New table service request!', 'accent');
     }
+    scheduleRender();
   });
 
   setInterval(() => {
@@ -954,7 +968,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     window.addEventListener('resize', syncTopbarHeight, { passive: true });
 
     if (global.CloudSync) {
-      global.CloudSync.onStatus(() => render());
+      global.CloudSync.onStatus(() => scheduleRender());
       global.CloudSync.init();
     }
     render();
