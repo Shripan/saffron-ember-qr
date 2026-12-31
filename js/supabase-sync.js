@@ -39,6 +39,8 @@
   let fastAlertPollTimer = null;
   let alertReminderTimer = null;
   let lastSeenAlertIds = new Set();
+  let lastAlertsSig = '';
+  let lastOrdersSig = '';
 
   function notifyStaffForAlertRow(row) {
     if (!row) return;
@@ -73,7 +75,25 @@
     }
     lastSeenAlertIds = new Set(alRows.filter((r) => !r.resolved).map((r) => r.id));
     initialAlertsLoaded = true;
+
+    const sig = alRows.map((r) => `${r.id}:${r.resolved ? 1 : 0}:${r.created_at || ''}`).join('|');
+    if (sig === lastAlertsSig) return; // Skip no-op DOM re-render (eliminates 5s page flicker!)
+    lastAlertsSig = sig;
     Store.hydrateFromCloud({ alerts: alRows.map(fromAlertRow) }, 'cloud-alerts');
+  }
+
+  async function fetchOrdersFast() {
+    if (!supabase || !status.user) return;
+    const { data: ordRows, error } = await supabase
+      .from('restaurant_orders')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error || !Array.isArray(ordRows)) return;
+    initialOrdersLoaded = true;
+    const sig = ordRows.map((r) => `${r.id}:${r.status}:${r.paid ? 1 : 0}:${r.cancelled ? 1 : 0}:${r.updated_at || ''}`).join('|');
+    if (sig === lastOrdersSig) return; // Skip no-op DOM re-render!
+    lastOrdersSig = sig;
+    Store.hydrateFromCloud({ orders: ordRows.map(fromOrderRow) }, 'cloud-orders');
   }
 
   function startAlertTimers() {
@@ -265,6 +285,8 @@
     initialOrdersLoaded = false;
     initialAlertsLoaded = false;
     lastSeenAlertIds = new Set();
+    lastAlertsSig = '';
+    lastOrdersSig = '';
   }
 
   async function init() {
@@ -382,6 +404,7 @@
   async function loadAll() {
     if (!supabase) return;
     const isStaff = Boolean(status.staff);
+    const patch = {};
 
     // 1. Config
     const { data: cfgRow } = await supabase
@@ -389,9 +412,7 @@
       .select('*')
       .eq('id', 1)
       .maybeSingle();
-    if (cfgRow) {
-      Store.hydrateFromCloud({ settingsPatch: fromConfigRow(cfgRow) }, 'cloud-settings');
-    }
+    if (cfgRow) patch.settingsPatch = fromConfigRow(cfgRow);
 
     // 2. Menu
     const { data: menuRows } = await supabase
@@ -401,9 +422,7 @@
       .order('name', { ascending: true });
     if (Array.isArray(menuRows)) {
       status.hasMenuData = menuRows.length > 0;
-      if (menuRows.length > 0 || isStaff) {
-        Store.hydrateFromCloud({ menu: menuRows.map(fromMenuRow) }, 'cloud-menu');
-      }
+      if (menuRows.length > 0 || isStaff) patch.menu = menuRows.map(fromMenuRow);
     }
 
     // 3. Tables & Staff Directory (staff sees tables; only Admin sees all staff list)
@@ -414,7 +433,7 @@
         .order('code', { ascending: true });
       if (Array.isArray(tblRows)) {
         status.hasTableData = tblRows.length > 0;
-        Store.hydrateFromCloud({ tables: tblRows.map(fromTableRow) }, 'cloud-tables');
+        patch.tables = tblRows.map(fromTableRow);
       }
       if (status.staff?.role === 'admin') {
         await fetchStaffList();
@@ -431,28 +450,36 @@
     await fetchPopularDishes();
 
     // 4. Orders (RLS automatically filters to customer_uid for diners, all for staff)
-    if (!status.user) { emitStatus(); return; }
-    const { data: ordRows } = await supabase
-      .from('restaurant_orders')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (Array.isArray(ordRows)) {
-      initialOrdersLoaded = true;
-      Store.hydrateFromCloud({ orders: ordRows.map(fromOrderRow) }, 'cloud-orders');
+    if (status.user) {
+      const { data: ordRows } = await supabase
+        .from('restaurant_orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (Array.isArray(ordRows)) {
+        initialOrdersLoaded = true;
+        lastOrdersSig = ordRows.map((r) => `${r.id}:${r.status}:${r.paid ? 1 : 0}:${r.cancelled ? 1 : 0}:${r.updated_at || ''}`).join('|');
+        patch.orders = ordRows.map(fromOrderRow);
+      }
+
+      // 5. Alerts
+      const { data: alRows } = await supabase
+        .from('restaurant_service_alerts')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (Array.isArray(alRows)) {
+        lastSeenAlertIds = new Set(alRows.filter((r) => !r.resolved).map((r) => r.id));
+        lastAlertsSig = alRows.map((r) => `${r.id}:${r.resolved ? 1 : 0}:${r.created_at || ''}`).join('|');
+        initialAlertsLoaded = true;
+        patch.alerts = alRows.map(fromAlertRow);
+      }
     }
 
-    // 5. Alerts
-    const { data: alRows } = await supabase
-      .from('restaurant_service_alerts')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (Array.isArray(alRows)) {
-      lastSeenAlertIds = new Set(alRows.filter((r) => !r.resolved).map((r) => r.id));
-      initialAlertsLoaded = true;
-      Store.hydrateFromCloud({ alerts: alRows.map(fromAlertRow) }, 'cloud-alerts');
+    // Single batched hydration = ONE smooth render instead of 5 flickering rebuilds!
+    if (Object.keys(patch).length > 0) {
+      Store.hydrateFromCloud(patch, 'cloud-sync');
+    } else {
+      emitStatus();
     }
-
-    emitStatus();
   }
 
   function subscribeRealtime() {
@@ -466,7 +493,6 @@
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_menu_items' }, () => loadAll())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_tables' }, () => { if (isStaff) loadAll(); })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_orders' }, async (payload) => {
-        await loadAll();
         if (payload.eventType === 'INSERT' && isStaff && initialOrdersLoaded) {
           Store.playChime('order');
           if (global.App && global.App.toast) global.App.toast('New table order arrived in Kitchen!', 'accent');
@@ -486,6 +512,7 @@
             }
           } catch (_) {}
         }
+        await fetchOrdersFast();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'restaurant_feedback' }, async () => {
         if (status.staff?.role === 'admin') await fetchFeedback();
@@ -634,8 +661,10 @@
     if (!supabase) return [];
     const { data, error } = await supabase.rpc('get_popular_restaurant_dishes', { p_limit: 3 });
     if (!error && Array.isArray(data)) {
-      status.popularDishIds = data.map((r) => r.menu_id).filter(Boolean);
-      emitStatus();
+      const next = data.map((r) => r.menu_id).filter(Boolean);
+      const changed = JSON.stringify(next) !== JSON.stringify(status.popularDishIds || []);
+      status.popularDishIds = next;
+      if (changed) emitStatus();
     }
     return status.popularDishIds;
   }
