@@ -1,7 +1,7 @@
 {
-  "name": "GRILL AROMA — Table QR Ordering",
-  "short_name": "GRILL AROMA",
-  "description": "Dine-in Table QR ordering menu, live kitchen board, and restaurant management.",
+  "name": "Dine Flow — Table QR Ordering Platform",
+  "short_name": "Dine Flow",
+  "description": "Dine Flow — Multi-restaurant dine-in QR ordering, live kitchen board, and management platform.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
