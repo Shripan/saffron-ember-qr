@@ -308,8 +308,19 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
   }
 
+  function getPlatformBrand(cs) {
+    const ps = (cs && cs.platformSettings) || {};
+    return {
+      name: ps.name || PLATFORM_NAME,
+      logoUrl: ps.logoUrl || '',
+      tagline: ps.tagline || 'Smart Table Ordering Platform'
+    };
+  }
+
   function renderStaffLoginPage(mainEl, cs, route) {
     const state = Store.getState();
+    const pb = getPlatformBrand(cs);
+    const hasPlatformLogo = pb.logoUrl && (pb.logoUrl.startsWith('http') || pb.logoUrl.startsWith('data:image/'));
     const isSignedInNonStaff = cs.mode === 'cloud' && cs.staffMissing && !ui.createdRestaurant;
     const isConnecting = cs.mode === 'connecting';
     const backHref = `#/table/${Store.esc(state.tables[0]?.code || 'T-01')}`;
@@ -322,9 +333,15 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       <section class="login-shell" aria-label="Platform Admin and Restaurant Login">
         <aside class="login-hero">
           <div>
-            <span class="badge" style="background:rgba(255,255,255,0.14);color:#faf6f0;margin-bottom:14px;">✨ ${PLATFORM_NAME} · Portal Sign-In</span>
-            <h1 style="font-family:var(--font-display);font-size:1.95rem;line-height:1.1;margin:0 0 10px;">${PLATFORM_NAME}</h1>
-            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">Customers order openly from each restaurant's QR menu — no login required. Choose your portal below to continue.</p>
+            <span class="badge" style="background:rgba(255,255,255,0.14);color:#faf6f0;margin-bottom:14px;">✨ ${Store.esc(pb.name)} · Portal Sign-In</span>
+            <div class="flex items-center gap-3" style="margin-bottom:10px;">
+              ${hasPlatformLogo
+                ? `<div style="width:46px;height:46px;border-radius:13px;overflow:hidden;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.2);flex-shrink:0;"><img src="${Store.esc(pb.logoUrl)}" alt="${Store.esc(pb.name)} logo" style="width:100%;height:100%;object-fit:cover;display:block;" /></div>`
+                : ''
+              }
+              <h1 style="font-family:var(--font-display);font-size:1.95rem;line-height:1.1;margin:0;">${Store.esc(pb.name)}</h1>
+            </div>
+            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">${Store.esc(pb.tagline)} — customers order openly from each restaurant's QR menu with no login required.</p>
 
             <div class="login-role-list">
               ${['platform', 'restaurant'].map((k) => {
@@ -805,15 +822,16 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
   }
 
-  function applyBranding(settings, platformMode = '') {
+  function applyBranding(settings, platformMode = '', cs = null) {
     const isPlatformView = Boolean(platformMode);
-    const name = isPlatformView ? PLATFORM_NAME : (settings.restaurantName || PLATFORM_NAME);
-    const logoUrl = isPlatformView ? '' : (settings.logoUrl || '');
+    const pb = getPlatformBrand(cs);
+    const name = isPlatformView ? pb.name : (settings.restaurantName || pb.name);
+    const logoUrl = isPlatformView ? pb.logoUrl : (settings.logoUrl || '');
     const accent = settings.accent || '#c84b31';
 
     document.documentElement.style.setProperty('--accent', accent);
     document.title = isPlatformView
-      ? `${PLATFORM_NAME} — ${platformMode}`
+      ? `${pb.name} — ${platformMode}`
       : `${name} — Dine-In Table Ordering`;
 
     const nameEl = document.getElementById('nav-brand-name');
@@ -850,7 +868,7 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       : route.view === 'superadmin' ? 'Platform Admin Console'
       : route.view === 'login' ? 'Portal Sign-In'
       : '';
-    applyBranding(state.settings, platformLabel);
+    applyBranding(state.settings, platformLabel, cs);
 
     // Always prioritize Password Recovery screen when coming from a Supabase reset email link
     if (cs.passwordRecovery || route.view === 'recovery') {
