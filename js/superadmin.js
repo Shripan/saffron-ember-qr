@@ -82,8 +82,8 @@
     container.innerHTML = `
       <div class="page-head">
         <div>
-          <h1 class="page-title">⚡ Platform Admin Console</h1>
-          <p class="page-subtitle">You have master access to everything across all client restaurants. Restaurant Owners can only access and edit their own restaurant.</p>
+          <h1 class="page-title">⚡ Dine Flow — Platform Admin Console</h1>
+          <p class="page-subtitle">Manage all client restaurants on Dine Flow. Restaurant Owners can only access and edit their own restaurant.</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="sa-refresh-btn">↻ Refresh</button>
       </div>
