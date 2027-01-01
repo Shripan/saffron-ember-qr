@@ -41,6 +41,7 @@
     restaurantSlug: detectInitialSlug(),
     restaurant: { id: DEFAULT_RESTAURANT_ID, slug: DEFAULT_SLUG, name: 'GRILL AROMA', status: 'active', plan: 'enterprise' },
     restaurantCode: '',
+    platformSettings: { name: 'Dine Flow', logoUrl: '', tagline: 'Smart Table Ordering Platform' },
     restaurantNotFound: false,
     isSuperAdmin: false,
     myRestaurantSlug: '',
@@ -352,6 +353,7 @@
       });
 
       Store.attachCloud(cloudAdapter);
+      fetchPlatformSettings().catch(() => {});
 
       supabase.auth.onAuthStateChange((event, session) => {
         if (event === 'PASSWORD_RECOVERY') {
@@ -503,7 +505,7 @@
 
   async function loadAll() {
     if (!supabase) return;
-    await resolveCurrentRestaurant();
+    await Promise.all([resolveCurrentRestaurant(), fetchPlatformSettings()]);
     if (status.restaurantNotFound) { emitStatus(); return; }
     const rid = currentRestaurantId();
     const isStaff = Boolean(status.staff);
@@ -1364,6 +1366,62 @@
     return data.publicUrl;
   }
 
+  async function fetchPlatformSettings() {
+    if (!supabase) return status.platformSettings;
+    const { data, error } = await supabase
+      .from('platform_settings')
+      .select('platform_name, platform_logo_url, platform_tagline')
+      .eq('id', 1)
+      .maybeSingle();
+    if (!error && data) {
+      const next = {
+        name: data.platform_name || 'Dine Flow',
+        logoUrl: data.platform_logo_url || '',
+        tagline: data.platform_tagline || 'Smart Table Ordering Platform'
+      };
+      const changed = JSON.stringify(next) !== JSON.stringify(status.platformSettings);
+      status.platformSettings = next;
+      if (changed) emitStatus();
+    }
+    return status.platformSettings;
+  }
+
+  async function uploadPlatformLogo(blob) {
+    if (!supabase || !status.isSuperAdmin) {
+      throw new Error('Only Platform Admin can upload the platform logo.');
+    }
+    const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const path = `platform/logo-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage
+      .from('restaurant-dishes')
+      .upload(path, blob, { contentType: blob.type || 'image/png', upsert: true });
+    if (error) throw error;
+    const { data } = supabase.storage.from('restaurant-dishes').getPublicUrl(path);
+    return data.publicUrl;
+  }
+
+  async function savePlatformSettings({ name, logoUrl, tagline }) {
+    if (!supabase || !status.isSuperAdmin) {
+      throw new Error('Only Platform Admin can update platform branding.');
+    }
+    const cleanName = String(name || 'Dine Flow').trim() || 'Dine Flow';
+    const cleanLogo = String(logoUrl || '').trim();
+    const cleanTag = String(tagline || 'Smart Table Ordering Platform').trim();
+    const { error } = await supabase
+      .from('platform_settings')
+      .upsert({
+        id: 1,
+        platform_name: cleanName,
+        platform_logo_url: cleanLogo,
+        platform_tagline: cleanTag,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'id' });
+    if (error) throw error;
+    status.platformSettings = { name: cleanName, logoUrl: cleanLogo, tagline: cleanTag };
+    emitStatus();
+    return status.platformSettings;
+  }
+
   async function fetchAllRestaurants() {
     if (!supabase || !status.isSuperAdmin) {
       status.restaurantsList = [];
@@ -1473,6 +1531,9 @@
     removeStaffMember,
     uploadDishImage,
     uploadBrandingLogo,
+    fetchPlatformSettings,
+    uploadPlatformLogo,
+    savePlatformSettings,
     signInStaff,
     signInRestaurantByCode,
     registerClientRestaurant,
