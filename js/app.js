@@ -36,7 +36,7 @@
       shortLabel: 'Restaurant Login',
       tag: 'Unique ID + Password',
       heading: 'Restaurant Login',
-      sub: 'Sign in with your Unique Restaurant ID and account password. Staff are added inside Settings.',
+      sub: 'Sign in with your Unique Restaurant ID (Owner) or Staff ID (Kitchen Board only).',
       placeholder: 'e.g., GRL-1001',
       btnLabel: 'Sign In to Restaurant →',
       allowSignup: true,
@@ -471,9 +471,9 @@ on conflict (user_id) do update set role = 'admin';</textarea>
                         <p class="xs muted" style="margin:12px 0 0;text-align:center;">Master platform access only. Restaurant owners should select <strong>Restaurant Login</strong>.</p>`
                       : `<form id="lock-login-form" class="flex-col gap-3">
                           <div class="field">
-                            <label for="lock-rest-id">Unique Restaurant ID</label>
+                            <label for="lock-rest-id">Restaurant ID or Staff ID</label>
                             <input id="lock-rest-id" class="input mono" type="text" name="restaurantCode" value="${Store.esc(ui.loginRestaurantId)}" placeholder="GRL-1001" required autocomplete="username" style="text-transform:uppercase;letter-spacing:0.06em;font-weight:700;" />
-                            <div class="xs muted">Received when your restaurant account was created.</div>
+                            <div class="xs muted">Owner ID (e.g., <strong>GRL-1001</strong>) or Staff ID (e.g., <strong>GRL-S7K2</strong>). Staff open Kitchen Board only.</div>
                           </div>
                           <div class="field">
                             <label for="lock-password">Password</label>
