@@ -279,31 +279,101 @@
     }
   });
 
-  // Crisp synthesized notification chime via Web Audio API
-  function playChime(kind = 'order') {
-    if (!state.settings.soundEnabled) return;
+  // Synthesized alert sound presets (Classic default + 3 Sweet + 3 Aggressive)
+  const SOUND_STORAGE_KEY = 'tableqr_alert_sound_v1';
+  const SOUND_PRESETS = [
+    { id: 'classic',       group: 'default',    label: '🔔 Classic Chime' },
+    { id: 'sweet-bell',    group: 'sweet',      label: '🌸 Soft Bell (Sweet)' },
+    { id: 'sweet-marimba', group: 'sweet',      label: '🎶 Warm Marimba (Sweet)' },
+    { id: 'sweet-harp',    group: 'sweet',      label: '✨ Gentle Harp (Sweet)' },
+    { id: 'agg-siren',     group: 'aggressive', label: '🚨 Kitchen Siren (Loud)' },
+    { id: 'agg-buzzer',    group: 'aggressive', label: '📣 Sharp Buzzer (Loud)' },
+    { id: 'agg-rapid',     group: 'aggressive', label: '⚡ Urgent Beep (Loud)' }
+  ];
+
+  let sharedAudioCtx = null;
+
+  function getAlertSound() {
+    try {
+      const saved = localStorage.getItem(SOUND_STORAGE_KEY);
+      if (saved && SOUND_PRESETS.some((p) => p.id === saved)) return saved;
+    } catch (_) {}
+    return 'classic';
+  }
+
+  function setAlertSound(presetId) {
+    const valid = SOUND_PRESETS.some((p) => p.id === presetId) ? presetId : 'classic';
+    try { localStorage.setItem(SOUND_STORAGE_KEY, valid); } catch (_) {}
+    return valid;
+  }
+
+  function scheduleTone(ctx, { freq, start, dur, peak, type = 'sine', endFreq = null }) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (endFreq != null) {
+      osc.frequency.linearRampToValueAtTime(endFreq, start + dur * 0.9);
+    }
+    gain.gain.setValueAtTime(0.0008, start);
+    gain.gain.exponentialRampToValueAtTime(peak, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.03);
+  }
+
+  function playChime(kind = 'order', overridePreset = null) {
+    if (!state.settings.soundEnabled && !overridePreset) return;
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      const ctx = sharedAudioCtx;
       if (ctx.state === 'suspended') ctx.resume().catch(() => {});
       const now = ctx.currentTime;
-      const notes = kind === 'alert' ? [880, 1174.66, 880] : [523.25, 659.25, 783.99];
-      const peak = kind === 'alert' ? 0.2 : 0.12;
-      const step = kind === 'alert' ? 0.13 : 0.11;
-      notes.forEach((freq, i) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = kind === 'alert' ? 'triangle' : 'sine';
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.001, now + i * step);
-        gain.gain.exponentialRampToValueAtTime(peak, now + i * step + 0.018);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * step + 0.32);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now + i * step);
-        osc.stop(now + i * step + 0.35);
-      });
+      const preset = overridePreset || getAlertSound();
+
+      if (preset === 'sweet-bell') {
+        const notes = kind === 'alert' ? [783.99, 987.77, 1318.51, 1567.98] : [659.25, 880, 1046.5, 1318.51];
+        notes.forEach((f, i) => {
+          scheduleTone(ctx, { freq: f, start: now + i * 0.095, dur: 0.46, peak: 0.13, type: 'sine' });
+        });
+      } else if (preset === 'sweet-marimba') {
+        const notes = kind === 'alert' ? [587.33, 783.99, 987.77, 1174.66] : [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((f, i) => {
+          scheduleTone(ctx, { freq: f, start: now + i * 0.085, dur: 0.22, peak: 0.18, type: 'triangle' });
+        });
+      } else if (preset === 'sweet-harp') {
+        const notes = kind === 'alert' ? [440, 554.37, 659.25, 880, 1108.73] : [392, 493.88, 587.33, 783.99, 987.77];
+        notes.forEach((f, i) => {
+          scheduleTone(ctx, { freq: f, start: now + i * 0.07, dur: 0.52, peak: 0.11, type: 'sine' });
+        });
+      } else if (preset === 'agg-siren') {
+        const pulses = kind === 'alert' ? [980, 620, 980, 620, 1040] : [880, 600, 880, 600];
+        pulses.forEach((f, i) => {
+          scheduleTone(ctx, { freq: f, endFreq: i % 2 === 0 ? f + 140 : f - 80, start: now + i * 0.14, dur: 0.135, peak: 0.22, type: 'sawtooth' });
+        });
+      } else if (preset === 'agg-buzzer') {
+        const pulses = kind === 'alert' ? [960, 960, 1280, 1280] : [920, 920, 1180];
+        pulses.forEach((f, i) => {
+          scheduleTone(ctx, { freq: f, start: now + i * 0.15, dur: 0.11, peak: 0.18, type: 'square' });
+        });
+      } else if (preset === 'agg-rapid') {
+        const count = kind === 'alert' ? 6 : 4;
+        for (let i = 0; i < count; i++) {
+          scheduleTone(ctx, { freq: i === count - 1 ? 1760 : 1380, start: now + i * 0.085, dur: 0.07, peak: 0.22, type: 'triangle' });
+        }
+      } else {
+        // Classic original chime (default)
+        const notes = kind === 'alert' ? [880, 1174.66, 880] : [523.25, 659.25, 783.99];
+        const peak = kind === 'alert' ? 0.2 : 0.12;
+        const step = kind === 'alert' ? 0.13 : 0.11;
+        notes.forEach((freq, i) => {
+          scheduleTone(ctx, { freq, start: now + i * step, dur: 0.32, peak, type: kind === 'alert' ? 'triangle' : 'sine' });
+        });
+      }
     } catch (_) { /* autoplay blocked */ }
   }
 
@@ -442,7 +512,7 @@
     esc, uid, randToken, formatMoney, timeAgo,
     calcOrderSubtotal, getItemUnitPrice, calcTotals, calcPromoDiscount,
     getTableUrl, getTableByCode, getTableStatus, getTableOpenTotal,
-    getCart, saveCart, playChime,
+    getCart, saveCart, playChime, getAlertSound, setAlertSound, SOUND_PRESETS,
 
     updateSettings(patch) {
       state.settings = { ...state.settings, ...patch };
