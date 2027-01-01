@@ -4,6 +4,8 @@
 (function (global) {
   'use strict';
 
+  const PLATFORM_NAME = 'Dine Flow';
+
   const ui = {
     cloudModalOpen: false,
     authMode: 'signin', // 'signin' | 'signup'
@@ -320,9 +322,9 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       <section class="login-shell" aria-label="Platform Admin and Restaurant Login">
         <aside class="login-hero">
           <div>
-            <span class="badge" style="background:rgba(255,255,255,0.14);color:#faf6f0;margin-bottom:14px;">🔒 Portal Sign-In</span>
-            <h1 style="font-family:var(--font-display);font-size:1.95rem;line-height:1.1;margin:0 0 10px;">${Store.esc(state.settings.restaurantName)}</h1>
-            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">Customers order openly from the QR menu — no login required. Choose your portal below to continue.</p>
+            <span class="badge" style="background:rgba(255,255,255,0.14);color:#faf6f0;margin-bottom:14px;">✨ ${PLATFORM_NAME} · Portal Sign-In</span>
+            <h1 style="font-family:var(--font-display);font-size:1.95rem;line-height:1.1;margin:0 0 10px;">${PLATFORM_NAME}</h1>
+            <p style="margin:0;color:rgba(250,246,240,0.78);font-size:0.9rem;">Customers order openly from each restaurant's QR menu — no login required. Choose your portal below to continue.</p>
 
             <div class="login-role-list">
               ${['platform', 'restaurant'].map((k) => {
@@ -803,13 +805,16 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     }
   }
 
-  function applyBranding(settings) {
-    const name = settings.restaurantName || 'Saffron & Ember';
-    const logoUrl = settings.logoUrl || '';
+  function applyBranding(settings, platformMode = '') {
+    const isPlatformView = Boolean(platformMode);
+    const name = isPlatformView ? PLATFORM_NAME : (settings.restaurantName || PLATFORM_NAME);
+    const logoUrl = isPlatformView ? '' : (settings.logoUrl || '');
     const accent = settings.accent || '#c84b31';
 
     document.documentElement.style.setProperty('--accent', accent);
-    document.title = `${name} — Dine-In Table Ordering`;
+    document.title = isPlatformView
+      ? `${PLATFORM_NAME} — ${platformMode}`
+      : `${name} — Dine-In Table Ordering`;
 
     const nameEl = document.getElementById('nav-brand-name');
     if (nameEl) nameEl.textContent = name;
@@ -829,14 +834,8 @@ on conflict (user_id) do update set role = 'admin';</textarea>
 
     // Update browser tab favicon dynamically only when URL actually changes
     let fav = document.querySelector('link[rel="icon"]');
-    if (logoUrl && (logoUrl.startsWith('http') || logoUrl.startsWith('data:image/'))) {
-      if (!fav) {
-        fav = document.createElement('link');
-        fav.rel = 'icon';
-        document.head.appendChild(fav);
-      }
-      if (fav.getAttribute('href') !== logoUrl) fav.setAttribute('href', logoUrl);
-    }
+    const targetFav = (logoUrl && (logoUrl.startsWith('http') || logoUrl.startsWith('data:image/'))) ? logoUrl : 'assets/icon.svg';
+    if (fav && fav.getAttribute('href') !== targetFav) fav.setAttribute('href', targetFav);
   }
 
   function render() {
@@ -846,12 +845,15 @@ on conflict (user_id) do update set role = 'admin';</textarea>
     const route = parseRoute();
     const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null };
 
-    applyBranding(state.settings);
+    const platformLabel =
+      (cs.passwordRecovery || route.view === 'recovery') ? 'Reset Password'
+      : route.view === 'superadmin' ? 'Platform Admin Console'
+      : route.view === 'login' ? 'Portal Sign-In'
+      : '';
+    applyBranding(state.settings, platformLabel);
 
     // Always prioritize Password Recovery screen when coming from a Supabase reset email link
     if (cs.passwordRecovery || route.view === 'recovery') {
-      document.getElementById('nav-brand-name').textContent = state.settings.restaurantName;
-      document.getElementById('brand-initial').textContent = (state.settings.restaurantName || 'S').charAt(0).toUpperCase();
       const brandSub = document.querySelector('.brand-sub');
       if (brandSub) brandSub.textContent = 'Reset Password';
       const navEl = document.getElementById('nav-tabs');
