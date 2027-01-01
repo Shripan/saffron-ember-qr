@@ -345,13 +345,18 @@
       state.settings.address ? `📍 ${state.settings.address}` : ''
     ].filter(Boolean).map((x) => Store.esc(x)).join(' · ');
 
+    const ps = (global.CloudSync && global.CloudSync.getStatus().platformSettings) || { name: 'Dine Flow', logoUrl: '' };
+    const pLogo = ps.logoUrl && (ps.logoUrl.startsWith('http') || ps.logoUrl.startsWith('data:image/')) ? ps.logoUrl : '';
     const footerHTML = `
       <footer class="site-footer">
         <div>
           <strong style="color:var(--ink);font-family:var(--font-display);">${Store.esc(state.settings.restaurantName)}</strong>
           <span class="muted"> · ${footerExtras}</span>
         </div>
-        <div class="xs muted">Powered by <strong style="color:var(--ink);">Dine Flow</strong></div>
+        <div class="xs muted" style="display:inline-flex;align-items:center;gap:6px;">
+          ${pLogo ? `<img src="${Store.esc(pLogo)}" alt="${Store.esc(ps.name || 'Dine Flow')}" style="width:16px;height:16px;border-radius:4px;object-fit:cover;" />` : ''}
+          <span>Powered by <strong style="color:var(--ink);">${Store.esc(ps.name || 'Dine Flow')}</strong></span>
+        </div>
       </footer>`;
 
     container.innerHTML = `
