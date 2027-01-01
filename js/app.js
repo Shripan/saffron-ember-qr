@@ -1003,14 +1003,14 @@ on conflict (user_id) do update set role = 'admin';</textarea>
       if (actionsEl && activeTable) {
         const authBtnHref = isStaffAuthed ? '#/admin' : '#/login';
         const authBtnIcon = isStaffAuthed ? '⚙️' : '🔒';
-        const authBtnLabel = isStaffAuthed ? tUi('settings', 'Settings') : tUi('staffLogin', 'Staff Login');
+        const authBtnLabel = isStaffAuthed ? tUi('settings', 'Settings') : tUi('staffLogin', 'Login');
         actionsEl.insertAdjacentHTML(
           'beforeend',
           `<span id="guest-table-pill" class="header-table-badge">📍 ${Store.esc(activeTable.name)}${route.scanned ? ` · ${Store.esc(activeTable.code)}` : ''}</span>
            <button type="button" id="guest-cart-pill" class="header-cart-btn">
              🛒 <span>${cartCount > 0 ? `${Store.esc(tUi('order', 'Order'))} (${cartCount})` : Store.esc(tUi('tray', 'Tray'))}</span>
            </button>
-           <a href="${authBtnHref}" id="guest-settings-btn" class="header-settings-btn" title="${isStaffAuthed ? 'Open Staff Settings' : 'Staff & Admin Login'}">
+           <a href="${authBtnHref}" id="guest-settings-btn" class="header-settings-btn" title="${isStaffAuthed ? 'Open Settings' : 'Login'}">
              <span aria-hidden="true">${authBtnIcon}</span><span>${Store.esc(authBtnLabel)}</span>
            </a>`
         );
