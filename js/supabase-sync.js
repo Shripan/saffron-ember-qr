@@ -1068,7 +1068,7 @@
     }
     const { data, error } = await supabase
       .from('restaurant_team')
-      .select('id, name, role, phone, email, shift, active, created_at')
+      .select('id, name, role, phone, email, shift, active, staff_code, user_id, created_at')
       .eq('restaurant_id', currentRestaurantId())
       .order('created_at', { ascending: false });
     if (!error && Array.isArray(data)) {
@@ -1079,6 +1079,8 @@
         phone: r.phone || '',
         email: r.email || '',
         shift: r.shift || '',
+        staffCode: r.staff_code || '',
+        hasLogin: Boolean(r.user_id),
         active: r.active !== false,
         createdAt: r.created_at ? new Date(r.created_at).getTime() : Date.now()
       }));
@@ -1089,28 +1091,64 @@
     return status.teamList;
   }
 
-  async function addTeamMember({ name, role, phone, email, shift }) {
+  async function addTeamMember({ name, role, phone, email, shift, password }) {
     if (!supabase || !isManager()) {
       throw new Error('Only Restaurant Owner or Platform Admin can add staff.');
     }
     const cleanName = String(name || '').trim();
     if (!cleanName) throw new Error('Staff name is required.');
-    const { error } = await supabase.from('restaurant_team').insert({
-      restaurant_id: currentRestaurantId(),
-      name: cleanName,
-      role: String(role || 'Kitchen Staff').trim(),
-      phone: String(phone || '').trim(),
-      email: String(email || '').trim().toLowerCase(),
-      shift: String(shift || '').trim(),
-      active: true
+    const cleanPw = String(password || '');
+    if (cleanPw && cleanPw.length < 6) {
+      throw new Error('Staff password must be at least 6 characters.');
+    }
+    const { data, error } = await supabase.rpc('create_restaurant_staff_member', {
+      p_restaurant_id: currentRestaurantId(),
+      p_name: cleanName,
+      p_role: String(role || 'Kitchen Staff').trim(),
+      p_phone: String(phone || '').trim(),
+      p_email: String(email || '').trim().toLowerCase(),
+      p_shift: String(shift || '').trim(),
+      p_password: cleanPw
     });
     if (error) throw error;
     await fetchTeamList();
+    const row = Array.isArray(data) ? data[0] : null;
+    return {
+      id: row?.id || '',
+      staffCode: row?.staff_code || '',
+      name: row?.name || cleanName,
+      role: row?.role || String(role || 'Kitchen Staff'),
+      hasLogin: cleanPw.length >= 6
+    };
+  }
+
+  async function setTeamMemberPassword(id, newPassword) {
+    if (!supabase || !isManager()) {
+      throw new Error('Only Restaurant Owner or Platform Admin can update staff password.');
+    }
+    const pw = String(newPassword || '');
+    if (pw.length < 6) throw new Error('Password must be at least 6 characters.');
+    const { data, error } = await supabase.rpc('set_restaurant_staff_password', {
+      p_team_id: id,
+      p_new_password: pw
+    });
+    if (error) throw error;
+    await fetchTeamList();
+    return data;
   }
 
   async function updateTeamMember(id, patch) {
     if (!supabase || !isManager()) {
       throw new Error('Only Restaurant Owner or Platform Admin can update staff.');
+    }
+    if (patch.active != null) {
+      const { error } = await supabase.rpc('toggle_restaurant_staff_active', {
+        p_team_id: id,
+        p_active: Boolean(patch.active)
+      });
+      if (error) throw error;
+      await fetchTeamList();
+      return;
     }
     const dbPatch = {};
     if (patch.name != null) dbPatch.name = String(patch.name).trim();
@@ -1118,7 +1156,6 @@
     if (patch.phone != null) dbPatch.phone = String(patch.phone).trim();
     if (patch.email != null) dbPatch.email = String(patch.email).trim().toLowerCase();
     if (patch.shift != null) dbPatch.shift = String(patch.shift).trim();
-    if (patch.active != null) dbPatch.active = Boolean(patch.active);
     const { error } = await supabase.from('restaurant_team').update(dbPatch).eq('id', id);
     if (error) throw error;
     await fetchTeamList();
@@ -1128,7 +1165,9 @@
     if (!supabase || !isManager()) {
       throw new Error('Only Restaurant Owner or Platform Admin can remove staff.');
     }
-    const { error } = await supabase.from('restaurant_team').delete().eq('id', id);
+    const { error } = await supabase.rpc('remove_restaurant_staff_member', {
+      p_team_id: id
+    });
     if (error) throw error;
     await fetchTeamList();
   }
@@ -1150,7 +1189,10 @@
     if (error) throw error;
     const row = Array.isArray(data) ? data[0] : null;
     if (!row || !row.login_email) {
-      throw new Error(`Restaurant ID "${cleanCode}" not found. Check your ID and try again.`);
+      throw new Error(`Login ID "${cleanCode}" not found. Check your Restaurant or Staff ID and try again.`);
+    }
+    if (row.status === 'disabled') {
+      throw new Error('This staff account is currently Off Duty. Ask your Restaurant Owner to activate it.');
     }
     // Switch active tenant slug before handling the session so owner opens their own restaurant
     status.restaurantSlug = row.slug || DEFAULT_SLUG;
@@ -1419,6 +1461,7 @@
     fetchStaffList,
     fetchTeamList,
     addTeamMember,
+    setTeamMemberPassword,
     updateTeamMember,
     removeTeamMember,
     fetchRestaurantCode,
