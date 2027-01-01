@@ -351,7 +351,7 @@
           <strong style="color:var(--ink);font-family:var(--font-display);">${Store.esc(state.settings.restaurantName)}</strong>
           <span class="muted"> · ${footerExtras}</span>
         </div>
-        <div class="xs muted">Powered by TableQR</div>
+        <div class="xs muted">Powered by <strong style="color:var(--ink);">Dine Flow</strong></div>
       </footer>`;
 
     container.innerHTML = `
