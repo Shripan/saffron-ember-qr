@@ -142,10 +142,23 @@
           <h1 class="page-title">Live Kitchen &amp; Service Board</h1>
           <p class="page-subtitle">Orders sync instantly across tabs. Open any table QR in a second tab to watch orders appear live.</p>
         </div>
-        <div class="flex gap-2 wrap">
+        <div class="flex gap-2 wrap items-center">
           <button class="btn btn-outline btn-sm" data-k-act="toggle-sound">
             ${state.settings.soundEnabled ? '🔊 Sound On' : '🔇 Sound Off'}
           </button>
+          <select class="select" id="kds-sound-select" aria-label="Alert sound style" style="width:auto;padding:6px 10px;font-size:0.82rem;border-radius:999px;">
+            <option value="classic" ${((Store.getAlertSound && Store.getAlertSound()) || 'classic') === 'classic' ? 'selected' : ''}>🔔 Classic Chime</option>
+            <optgroup label="🌸 Sweet &amp; Soft">
+              <option value="sweet-bell" ${Store.getAlertSound?.() === 'sweet-bell' ? 'selected' : ''}>🌸 Soft Bell</option>
+              <option value="sweet-marimba" ${Store.getAlertSound?.() === 'sweet-marimba' ? 'selected' : ''}>🎶 Warm Marimba</option>
+              <option value="sweet-harp" ${Store.getAlertSound?.() === 'sweet-harp' ? 'selected' : ''}>✨ Gentle Harp</option>
+            </optgroup>
+            <optgroup label="🔥 Aggressive &amp; Loud">
+              <option value="agg-siren" ${Store.getAlertSound?.() === 'agg-siren' ? 'selected' : ''}>🚨 Kitchen Siren</option>
+              <option value="agg-buzzer" ${Store.getAlertSound?.() === 'agg-buzzer' ? 'selected' : ''}>📣 Sharp Buzzer</option>
+              <option value="agg-rapid" ${Store.getAlertSound?.() === 'agg-rapid' ? 'selected' : ''}>⚡ Urgent Beep</option>
+            </optgroup>
+          </select>
           <button class="btn btn-outline btn-sm" data-k-act="test-chime">Test Chime</button>
         </div>
       </div>
@@ -176,6 +189,16 @@
       });
     });
 
+    const soundSel = container.querySelector('#kds-sound-select');
+    if (soundSel) {
+      soundSel.addEventListener('change', () => {
+        const chosen = Store.setAlertSound(soundSel.value);
+        const meta = (Store.SOUND_PRESETS || []).find((p) => p.id === chosen);
+        Store.playChime('alert', chosen);
+        App.toast(`Alert sound set to ${meta ? meta.label : chosen}`, 'sage');
+      });
+    }
+
     container.querySelectorAll('[data-k-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = btn.dataset.kAct;
@@ -200,7 +223,7 @@
           Store.updateSettings({ soundEnabled: !cur });
           App.toast(!cur ? 'Order chime enabled' : 'Order chime muted');
         } else if (act === 'test-chime') {
-          Store.playChime('order');
+          Store.playChime('alert', Store.getAlertSound ? Store.getAlertSound() : 'classic');
         }
       });
     });
