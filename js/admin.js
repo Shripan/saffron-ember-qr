@@ -16,7 +16,8 @@
     draftLogoRemoved: false,
     draftAddons: [],
     quickPhotoDataUrl: null,
-    quickPhotoBlob: null
+    quickPhotoBlob: null,
+    lastCreatedStaff: null // { name, staffCode, role, hasLogin }
   };
 
   const ADDON_PRESETS = [
@@ -661,6 +662,13 @@
                 <div class="xs muted">${[m.phone, m.email].filter(Boolean).map((x) => Store.esc(x)).join(' · ') || 'No contact added'}</div>
               </td>
               <td>
+                ${m.staffCode
+                  ? `<button type="button" class="btn btn-outline btn-sm mono" data-tm-copy="${Store.esc(m.staffCode)}" title="Click to copy Staff Login ID" style="padding:3px 8px;font-size:0.78rem;">${Store.esc(m.staffCode)}</button>
+                     <div class="xs muted" style="margin-top:2px;">${m.hasLogin ? '✓ Login active' : 'No password set'}</div>`
+                  : `<span class="xs muted">No ID yet</span>`
+                }
+              </td>
+              <td>
                 <span class="badge badge-neutral">${Store.esc(m.role || 'Kitchen Staff')}</span>
               </td>
               <td class="xs muted">${m.shift ? Store.esc(m.shift) : '—'}</td>
@@ -671,30 +679,52 @@
               </td>
               <td class="xs muted">${Store.esc(joined)}</td>
               <td style="text-align:right;white-space:nowrap;">
+                <button type="button" class="btn btn-ghost btn-sm" data-tm-pw="${Store.esc(m.id)}" data-tm-name="${Store.esc(m.name)}" data-tm-code="${Store.esc(m.staffCode || '')}">${m.hasLogin ? '🔑 Reset PW' : '🔑 Set PW'}</button>
                 <button type="button" class="btn btn-ghost btn-sm" style="color:var(--danger);" data-tm-remove="${Store.esc(m.id)}">Remove</button>
               </td>
             </tr>`;
         }).join('')
-      : `<tr><td colspan="6" style="text-align:center;padding:24px;" class="small muted">No staff added yet. Add your first staff member below!</td></tr>`;
+      : `<tr><td colspan="7" style="text-align:center;padding:24px;" class="small muted">No staff added yet. Add your first staff member below to generate their Login ID!</td></tr>`;
+
+    const createdStaffBanner = ui.lastCreatedStaff
+      ? `<div class="card" style="padding:14px 16px;margin-bottom:14px;background:var(--sage-soft);border:1.5px solid #9ec9b4;">
+          <div class="flex items-center justify-between gap-2 wrap">
+            <div>
+              <div class="fw-700 small" style="color:var(--sage);">✓ Staff Account Ready — ${Store.esc(ui.lastCreatedStaff.name)} (${Store.esc(ui.lastCreatedStaff.role)})</div>
+              <div class="xs muted" style="margin-top:2px;">
+                ${ui.lastCreatedStaff.hasLogin
+                  ? `Share Staff ID <strong class="mono">${Store.esc(ui.lastCreatedStaff.staffCode)}</strong> + the password you set. They sign in via <strong>Login → Restaurant Login</strong> (opens Kitchen Board only).`
+                  : `Staff ID <strong class="mono">${Store.esc(ui.lastCreatedStaff.staffCode)}</strong> saved. Click <strong>🔑 Set PW</strong> anytime to enable their login.`
+                }
+              </div>
+            </div>
+            <div class="flex gap-2 items-center">
+              <button type="button" class="btn btn-sage btn-sm mono" data-tm-copy="${Store.esc(ui.lastCreatedStaff.staffCode)}">Copy ID: ${Store.esc(ui.lastCreatedStaff.staffCode)}</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-dismiss-staff-banner">✕</button>
+            </div>
+          </div>
+        </div>`
+      : '';
 
     return `
       <section style="margin-top:28px;">
         <div class="flex items-end justify-between gap-2 wrap" style="margin-bottom:12px;">
           <div>
             <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">Staff Settings &amp; Team <span class="badge badge-dark" style="vertical-align:middle;margin-left:6px;font-size:0.68rem;">Owner / Platform Admin</span></h2>
-            <p class="small muted" style="margin:2px 0 0;">Add and manage your restaurant's staff members right here. There is no separate staff login option on the login page.</p>
+            <p class="small muted" style="margin:2px 0 0;">Add staff and set their password here. Each staff member gets a unique <strong>Staff ID</strong> and signs in through <strong>Login → Restaurant Login</strong> (Kitchen Board only).</p>
           </div>
           <div class="flex items-center gap-2 wrap">
-            ${restCode ? `<button type="button" class="btn btn-outline btn-sm mono" id="btn-copy-rest-code" data-code="${Store.esc(restCode)}" title="Click to copy your Restaurant Login ID">🔑 Login ID: <strong>${Store.esc(restCode)}</strong></button>` : ''}
-            <span class="badge badge-neutral">${team.length} ${team.length === 1 ? 'staff' : 'staff'}</span>
+            ${restCode ? `<button type="button" class="btn btn-outline btn-sm mono" id="btn-copy-rest-code" data-code="${Store.esc(restCode)}" title="Click to copy your Owner Login ID">🔑 Owner ID: <strong>${Store.esc(restCode)}</strong></button>` : ''}
+            <span class="badge badge-neutral">${team.length} staff</span>
           </div>
         </div>
 
         ${pendingBanner}
+        ${createdStaffBanner}
 
         <div class="card" style="padding:18px 20px;margin-bottom:16px;background:var(--surface-warm);border-style:dashed;border-color:var(--line-strong);">
-          <h3 style="font-family:var(--font-display);margin:0 0 6px;font-size:1.05rem;">➕ Add Staff Member</h3>
-          <p class="xs muted" style="margin:0 0 12px;">Added directly by the restaurant owner for this restaurant only.</p>
+          <h3 style="font-family:var(--font-display);margin:0 0 6px;font-size:1.05rem;">➕ Add Staff Member &amp; Create Login</h3>
+          <p class="xs muted" style="margin:0 0 12px;">Staff ID is generated automatically (e.g., <strong>GRL-S7K2</strong>). Staff can only view <strong>Kitchen Board &amp; Alerts</strong> — Settings, Menu &amp; Revenue stay locked.</p>
           <form id="add-team-form" class="form-grid">
             <div class="field">
               <label>Full Name *</label>
@@ -711,6 +741,10 @@
               </select>
             </div>
             <div class="field">
+              <label>Login Password * <span class="xs muted" style="text-transform:none;font-weight:500;">(min 6 chars)</span></label>
+              <input class="input" type="password" name="password" minlength="6" required placeholder="Set staff login password" autocomplete="new-password" />
+            </div>
+            <div class="field">
               <label>Phone Number (Optional)</label>
               <input class="input" name="phone" placeholder="+91 98765 43210" />
             </div>
@@ -718,12 +752,12 @@
               <label>Email Address (Optional)</label>
               <input class="input" type="email" name="email" placeholder="staff@restaurant.com" />
             </div>
-            <div class="field" style="grid-column:1/-1;">
+            <div class="field">
               <label>Shift / Notes (Optional)</label>
               <input class="input" name="shift" placeholder="e.g., Morning 10 AM – 6 PM" />
             </div>
             <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
-              <button type="submit" class="btn btn-primary btn-sm" id="btn-add-team">+ Add Staff Member</button>
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-add-team">+ Add Staff &amp; Generate Login ID</button>
             </div>
           </form>
         </div>
@@ -733,6 +767,7 @@
             <thead>
               <tr>
                 <th>Staff Member</th>
+                <th>Staff Login ID</th>
                 <th>Role</th>
                 <th>Shift</th>
                 <th>Status</th>
@@ -1271,24 +1306,70 @@
         e.preventDefault();
         const fd = new FormData(addTeamForm);
         const btn = addTeamForm.querySelector('#btn-add-team');
+        const pw = String(fd.get('password') || '');
+        if (pw.length < 6) {
+          App.toast('Staff password must be at least 6 characters.', 'accent');
+          return;
+        }
         try {
-          if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
-          await global.CloudSync.addTeamMember({
+          if (btn) { btn.disabled = true; btn.textContent = 'Creating login…'; }
+          const created = await global.CloudSync.addTeamMember({
             name: String(fd.get('name') || ''),
             role: String(fd.get('role') || 'Kitchen Staff'),
             phone: String(fd.get('phone') || ''),
             email: String(fd.get('email') || ''),
-            shift: String(fd.get('shift') || '')
+            shift: String(fd.get('shift') || ''),
+            password: pw
           });
+          ui.lastCreatedStaff = created;
           addTeamForm.reset();
-          App.toast('Staff member added to your restaurant!', 'sage');
+          App.toast(`Added ${created.name}! Staff Login ID: ${created.staffCode}`, 'sage');
+          rerender();
         } catch (err) {
           App.toast(err?.message || 'Failed to add staff member', 'accent');
         } finally {
-          if (btn) { btn.disabled = false; btn.textContent = '+ Add Staff Member'; }
+          if (btn) { btn.disabled = false; btn.textContent = '+ Add Staff & Generate Login ID'; }
         }
       });
     }
+
+    container.querySelectorAll('[data-tm-copy]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.dataset.tmCopy || '';
+        navigator.clipboard?.writeText(code)
+          .then(() => App.toast(`Copied Staff Login ID: ${code}`, 'sage'))
+          .catch(() => App.toast(`Staff Login ID: ${code}`));
+      });
+    });
+
+    const dismissBannerBtn = container.querySelector('#btn-dismiss-staff-banner');
+    if (dismissBannerBtn) {
+      dismissBannerBtn.addEventListener('click', () => {
+        ui.lastCreatedStaff = null;
+        rerender();
+      });
+    }
+
+    container.querySelectorAll('[data-tm-pw]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.tmName || 'staff member';
+        const curCode = btn.dataset.tmCode || '';
+        const newPw = prompt(`Set a new login password for "${name}"${curCode ? ` (${curCode})` : ''} (min 6 characters):`);
+        if (newPw === null) return;
+        if (newPw.length < 6) {
+          App.toast('Password must be at least 6 characters.', 'accent');
+          return;
+        }
+        try {
+          const code = await global.CloudSync.setTeamMemberPassword(btn.dataset.tmPw, newPw);
+          ui.lastCreatedStaff = { name, staffCode: code, role: 'Staff', hasLogin: true };
+          App.toast(`Updated password! Login ID: ${code}`, 'sage');
+          rerender();
+        } catch (err) {
+          App.toast(err?.message || 'Failed to update password', 'accent');
+        }
+      });
+    });
 
     container.querySelectorAll('[data-tm-toggle]').forEach((btn) => {
       btn.addEventListener('click', async () => {
