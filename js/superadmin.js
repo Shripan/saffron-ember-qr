@@ -24,12 +24,62 @@
       .slice(0, 48);
   }
 
+  const draft = {
+    logoDataUrl: null,
+    logoBlob: null,
+    logoRemoved: false
+  };
+
+  function resetDraft() {
+    draft.logoDataUrl = null;
+    draft.logoBlob = null;
+    draft.logoRemoved = false;
+  }
+
+  function compressLogoFile(file) {
+    const preserveAlpha = file.type === 'image/png' || file.type === 'image/webp';
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read image file.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Selected file is not a valid image.'));
+        img.onload = () => {
+          const maxDim = 512;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            const s = Math.min(maxDim / width, maxDim / height);
+            width = Math.round(width * s);
+            height = Math.round(height * s);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+          const mime = preserveAlpha ? 'image/png' : 'image/jpeg';
+          const q = preserveAlpha ? undefined : 0.88;
+          const dataUrl = canvas.toDataURL(mime, q);
+          canvas.toBlob((blob) => {
+            if (!blob) return reject(new Error('Image compression failed.'));
+            resolve({ dataUrl, blob });
+          }, mime, q);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
   function renderSuperAdmin(container) {
-    const cs = global.CloudSync ? global.CloudSync.getStatus() : { isSuperAdmin: false, restaurantsList: [] };
+    const cs = global.CloudSync ? global.CloudSync.getStatus() : { isSuperAdmin: false, restaurantsList: [], platformSettings: { name: 'Dine Flow', logoUrl: '', tagline: 'Smart Table Ordering Platform' } };
     if (!cs.isSuperAdmin) {
       container.innerHTML = `<div class="empty-state" style="margin-top:40px;"><h2>Super Admin Access Only</h2><p class="small muted">Sign in with your platform owner account to manage client restaurants.</p></div>`;
       return;
     }
+
+    const ps = cs.platformSettings || { name: 'Dine Flow', logoUrl: '', tagline: 'Smart Table Ordering Platform' };
+    const previewLogo = draft.logoRemoved ? '' : (draft.logoDataUrl || ps.logoUrl || '');
+    const pName = ps.name || 'Dine Flow';
 
     const list = cs.restaurantsList || [];
     const activeCount = list.filter((r) => r.status === 'active').length;
@@ -82,11 +132,58 @@
     container.innerHTML = `
       <div class="page-head">
         <div>
-          <h1 class="page-title">⚡ Dine Flow — Platform Admin Console</h1>
-          <p class="page-subtitle">Manage all client restaurants on Dine Flow. Restaurant Owners can only access and edit their own restaurant.</p>
+          <h1 class="page-title">⚡ ${Store.esc(pName)} — Platform Admin Console</h1>
+          <p class="page-subtitle">Manage your platform logo and every client restaurant on ${Store.esc(pName)}. Restaurant Owners can only access and edit their own restaurant.</p>
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="sa-refresh-btn">↻ Refresh</button>
       </div>
+
+      <section class="card" style="padding:20px;margin-bottom:20px;">
+        <div class="flex items-center justify-between gap-2 wrap" style="margin-bottom:12px;">
+          <div>
+            <h2 style="font-family:var(--font-display);margin:0;font-size:1.18rem;">🌐 Platform Website Logo &amp; Branding</h2>
+            <p class="xs muted" style="margin:2px 0 0;">Strictly separate from client restaurants — shown on the Login page, Platform Admin Console, browser tab &amp; "Powered by" footer.</p>
+          </div>
+        </div>
+        <form id="sa-branding-form" class="form-grid">
+          <div class="field" style="grid-column:1/-1;">
+            <label>Website Logo</label>
+            <div class="dish-photo-picker">
+              <div class="dish-photo-preview" id="sa-logo-preview" style="background:var(--ink);color:var(--bg);font-family:var(--font-display);font-size:2rem;font-weight:700;">
+                ${previewLogo
+                  ? `<img src="${Store.esc(previewLogo)}" alt="${Store.esc(pName)} logo" />`
+                  : Store.esc(pName.charAt(0).toUpperCase())
+                }
+              </div>
+              <div class="flex-col gap-2" style="flex:1;min-width:210px;">
+                <div class="flex gap-2 wrap">
+                  <label class="btn btn-dark btn-sm" style="cursor:pointer;text-transform:none;margin:0;">
+                    📷 Upload Platform Logo
+                    <input id="sa-logo-file" type="file" accept="image/*" style="display:none;" />
+                  </label>
+                  ${previewLogo
+                    ? `<button type="button" class="btn btn-ghost btn-sm" id="sa-logo-remove" style="color:var(--danger);">Remove Logo</button>`
+                    : ''
+                  }
+                </div>
+                <input class="input" id="sa-logo-url" name="logoUrl" type="url" placeholder="Or paste logo image URL (https://...)" value="${Store.esc(!draft.logoRemoved && !draft.logoDataUrl && ps.logoUrl && ps.logoUrl.startsWith('http') ? ps.logoUrl : '')}" style="padding:7px 10px;font-size:0.82rem;" />
+                <div class="xs muted">PNG with transparent background works best. Does <strong>not</strong> change any client restaurant's own logo.</div>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Platform Website Name</label>
+            <input class="input" name="platformName" value="${Store.esc(pName)}" required placeholder="Dine Flow" />
+          </div>
+          <div class="field">
+            <label>Platform Tagline</label>
+            <input class="input" name="platformTagline" value="${Store.esc(ps.tagline || 'Smart Table Ordering Platform')}" placeholder="Smart Table Ordering Platform" />
+          </div>
+          <div style="grid-column:1/-1;display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-dark btn-sm" id="sa-branding-save-btn">Save Platform Branding</button>
+          </div>
+        </form>
+      </section>
 
       <section class="stats-strip">
         <div class="stat-card">
@@ -183,6 +280,62 @@
           const s = slugify(nameInp.value);
           slugInp.value = s;
           if (urlPrev) urlPrev.textContent = `${baseOriginPath()}?r=${s || 'your-slug'}`;
+        }
+      });
+    }
+
+    const saLogoFile = container.querySelector('#sa-logo-file');
+    if (saLogoFile) {
+      saLogoFile.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const { dataUrl, blob } = await compressLogoFile(file);
+          draft.logoDataUrl = dataUrl;
+          draft.logoBlob = blob;
+          draft.logoRemoved = false;
+          renderSuperAdmin(container);
+          App.toast('Platform logo ready — click "Save Platform Branding".', 'sage');
+        } catch (err) {
+          App.toast(err?.message || 'Could not process logo image', 'accent');
+        }
+      });
+    }
+
+    const saLogoRemove = container.querySelector('#sa-logo-remove');
+    if (saLogoRemove) {
+      saLogoRemove.addEventListener('click', () => {
+        draft.logoDataUrl = null;
+        draft.logoBlob = null;
+        draft.logoRemoved = true;
+        renderSuperAdmin(container);
+      });
+    }
+
+    const brandForm = container.querySelector('#sa-branding-form');
+    if (brandForm) {
+      brandForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = brandForm.querySelector('#sa-branding-save-btn');
+        const fd = new FormData(brandForm);
+        const name = String(fd.get('platformName') || 'Dine Flow').trim() || 'Dine Flow';
+        const tagline = String(fd.get('platformTagline') || '').trim();
+        let finalLogo = draft.logoRemoved
+          ? ''
+          : (String(fd.get('logoUrl') || '').trim() || ps.logoUrl || '');
+        try {
+          if (draft.logoBlob) {
+            if (btn) { btn.disabled = true; btn.textContent = 'Uploading logo…'; }
+            finalLogo = await global.CloudSync.uploadPlatformLogo(draft.logoBlob);
+          }
+          if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+          await global.CloudSync.savePlatformSettings({ name, logoUrl: finalLogo, tagline });
+          resetDraft();
+          App.toast('Platform branding & logo saved!', 'sage');
+          renderSuperAdmin(container);
+        } catch (err) {
+          App.toast(err?.message || 'Failed to save platform branding', 'accent');
+          if (btn) { btn.disabled = false; btn.textContent = 'Save Platform Branding'; }
         }
       });
     }
