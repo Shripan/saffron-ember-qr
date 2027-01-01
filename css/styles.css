@@ -3448,3 +3448,360 @@ body.staff-mode .menu-toolbar {
     gap: 4px;
   }
 }
+
+
+/* ==========================================================================
+   Fresh UI Polish Layer (v22)
+   Keeps the exact brand palette (#faf6f0, #f2ebe1, #ffffff, #1f1814,
+   #c84b31, #2d6a4f), 430px mobile / 1280px desktop layout, anti-flicker
+   stability, and zero 3D tilt — while sharpening spacing, typography,
+   elevation, and surface crispness across every screen.
+   ========================================================================== */
+
+body {
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse 110% 420px at 50% 0%, #fffdf9 0%, var(--bg) 72%);
+  background-repeat: no-repeat;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Crisp Editorial Numerals */
+.stat-value,
+.dish-price,
+.price,
+.nav-badge,
+.featured-price,
+.cart-bar-total {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fresh Top Navigation Bar */
+.topbar {
+  background: rgba(255, 253, 249, 0.97);
+  border-bottom: 1px solid rgba(31, 24, 20, 0.08);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8), 0 4px 18px -12px rgba(31, 24, 20, 0.14);
+}
+
+.topbar-inner {
+  padding-top: 11px;
+  padding-bottom: 11px;
+}
+
+.brand-mark {
+  border-radius: 13px;
+  box-shadow: 0 2px 6px rgba(31, 24, 20, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.brand-name {
+  letter-spacing: -0.025em;
+}
+
+.brand-sub {
+  letter-spacing: 0.07em;
+  font-size: 0.65rem;
+}
+
+.nav-tabs {
+  background: rgba(242, 235, 225, 0.72);
+  border: 1px solid rgba(31, 24, 20, 0.07);
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.nav-tab {
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.nav-tab:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.nav-tab.active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 2px 8px -2px rgba(31, 24, 20, 0.14), 0 0 0 1px rgba(31, 24, 20, 0.05);
+}
+
+.header-table-badge {
+  background: var(--surface);
+  border: 1px solid rgba(31, 24, 20, 0.1);
+  box-shadow: 0 1px 3px rgba(31, 24, 20, 0.04);
+}
+
+.header-cart-btn {
+  border-radius: 999px;
+  box-shadow: 0 3px 10px -3px rgba(200, 75, 49, 0.42);
+}
+
+.header-settings-btn {
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid rgba(31, 24, 20, 0.11);
+  box-shadow: 0 1px 3px rgba(31, 24, 20, 0.04);
+}
+
+.header-settings-btn:hover {
+  background: var(--surface-warm);
+  border-color: rgba(31, 24, 20, 0.22);
+}
+
+/* Fresh Page Headings */
+.page-title {
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+}
+
+.page-subtitle {
+  color: var(--ink-2);
+  font-size: 0.92rem;
+}
+
+/* Fresh Elevated Cards & KPI Strip */
+.card,
+.stat-card,
+.table-card,
+.data-table-wrap,
+.kds-col,
+.order-ticket {
+  border-color: rgba(31, 24, 20, 0.075);
+  box-shadow: 0 1px 2px rgba(31, 24, 20, 0.03), 0 8px 24px -14px rgba(31, 24, 20, 0.1);
+}
+
+.card,
+.data-table-wrap {
+  border-radius: 20px;
+}
+
+.stat-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, #fffcf8 100%);
+  padding: 18px 22px;
+}
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(200, 75, 49, 0.0), rgba(200, 75, 49, 0.28), rgba(200, 75, 49, 0.0));
+  pointer-events: none;
+}
+
+.stat-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+}
+
+.stat-value {
+  font-size: 1.72rem;
+  letter-spacing: -0.03em;
+  margin-top: 4px;
+}
+
+/* Fresh Customer Hero Banner */
+.customer-banner {
+  border-radius: 26px;
+  box-shadow: 0 18px 42px -20px rgba(31, 24, 20, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Fresh Toolbar, Search & Filter Pills */
+.menu-toolbar {
+  background: rgba(250, 246, 240, 0.97);
+  border-bottom: 1px solid rgba(31, 24, 20, 0.06);
+}
+
+.search-box input {
+  background: var(--surface);
+  border: 1px solid rgba(31, 24, 20, 0.11);
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgba(31, 24, 20, 0.03);
+}
+
+.search-box input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.filter-pill {
+  background: var(--surface);
+  border: 1px solid rgba(31, 24, 20, 0.1);
+  box-shadow: 0 1px 3px rgba(31, 24, 20, 0.03);
+  font-weight: 600;
+}
+
+.filter-pill:hover {
+  background: var(--surface-warm);
+  border-color: rgba(31, 24, 20, 0.22);
+}
+
+.filter-pill.active {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+  box-shadow: 0 4px 12px -4px rgba(31, 24, 20, 0.34);
+}
+
+/* Fresh Dish Cards & Featured Signatures */
+.dish-card {
+  background: var(--surface);
+  border: 1px solid rgba(31, 24, 20, 0.075);
+  border-radius: 20px;
+  box-shadow: 0 1px 2px rgba(31, 24, 20, 0.03), 0 8px 20px -14px rgba(31, 24, 20, 0.1);
+}
+
+.dish-card:hover {
+  border-color: rgba(200, 75, 49, 0.28);
+  box-shadow: 0 2px 6px rgba(31, 24, 20, 0.05), 0 14px 28px -16px rgba(31, 24, 20, 0.16);
+}
+
+.dish-media {
+  border-radius: 15px;
+  background: var(--bg-alt);
+  box-shadow: inset 0 0 0 1px rgba(31, 24, 20, 0.06);
+}
+
+.dish-title {
+  letter-spacing: -0.02em;
+  line-height: 1.24;
+}
+
+.dish-price {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.featured-card {
+  border-radius: 20px;
+  border: 1px solid rgba(31, 24, 20, 0.08);
+  box-shadow: 0 2px 6px rgba(31, 24, 20, 0.04), 0 10px 24px -16px rgba(31, 24, 20, 0.14);
+}
+
+.featured-card:hover {
+  border-color: rgba(200, 75, 49, 0.3);
+}
+
+/* Fresh Data Tables */
+.data-table th {
+  background: #f8f3ec;
+  color: var(--ink-3);
+  font-weight: 700;
+  font-size: 0.69rem;
+  letter-spacing: 0.07em;
+  border-bottom: 1px solid rgba(31, 24, 20, 0.09);
+}
+
+.data-table td {
+  border-bottom: 1px solid rgba(31, 24, 20, 0.055);
+}
+
+.data-table tbody tr:hover {
+  background: #fdf9f4;
+}
+
+/* Fresh Inputs, Selects & Buttons */
+.input,
+.select,
+.textarea {
+  background: var(--surface);
+  border: 1px solid rgba(31, 24, 20, 0.13);
+  border-radius: 12px;
+  box-shadow: inset 0 1px 2px rgba(31, 24, 20, 0.02);
+}
+
+.input:focus,
+.select:focus,
+.textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none;
+}
+
+.btn {
+  border-radius: 999px;
+  letter-spacing: -0.005em;
+}
+
+.btn-primary {
+  box-shadow: 0 3px 10px -3px rgba(200, 75, 49, 0.44);
+}
+
+.btn-dark {
+  box-shadow: 0 3px 10px -3px rgba(31, 24, 20, 0.32);
+}
+
+.btn-outline {
+  background: var(--surface);
+  border-color: rgba(31, 24, 20, 0.13);
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--surface-warm);
+  border-color: rgba(31, 24, 20, 0.25);
+}
+
+/* Fresh Login Shell */
+.login-shell {
+  border-radius: 28px;
+  border: 1px solid rgba(31, 24, 20, 0.08);
+  box-shadow: 0 4px 12px rgba(31, 24, 20, 0.05), 0 28px 64px -24px rgba(31, 24, 20, 0.22);
+}
+
+.login-hero {
+  background: linear-gradient(160deg, #1d1612 0%, #332017 58%, #47281c 100%);
+}
+
+.login-portal-card {
+  border-radius: 16px;
+  border-color: rgba(31, 24, 20, 0.1);
+  background: #f9f5ef;
+}
+
+.login-portal-card:hover {
+  background: #f4eee5;
+  border-color: rgba(31, 24, 20, 0.2);
+}
+
+/* Fresh Modals, Drawers & Footer */
+.modal {
+  border-radius: 26px;
+  border: 1px solid rgba(31, 24, 20, 0.08);
+}
+
+.site-footer {
+  border-top: 1px solid rgba(31, 24, 20, 0.08);
+  color: var(--ink-2);
+}
+
+/* Crisp Mobile Breathing Room (430px) */
+@media (max-width: 480px) {
+  .topbar-inner {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  .dish-card {
+    border-radius: 18px;
+    padding: 12px;
+  }
+  .stat-card {
+    padding: 14px 15px;
+    border-radius: 16px;
+  }
+  .stat-value {
+    font-size: 1.45rem;
+  }
+  .customer-banner {
+    border-radius: 22px;
+  }
+}
