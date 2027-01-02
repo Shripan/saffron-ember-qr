@@ -279,7 +279,7 @@
     }
   });
 
-  // Synthesized alert sound presets (Classic default + 3 Sweet + 3 Aggressive)
+  // Glitch-free 16-bit PCM WAV alert synthesizer (works on every browser, phone & webview)
   const SOUND_STORAGE_KEY = 'tableqr_alert_sound_v1';
   const SOUND_PRESETS = [
     { id: 'classic',       group: 'default',    label: '🔔 Classic Chime' },
@@ -291,42 +291,8 @@
     { id: 'agg-rapid',     group: 'aggressive', label: '⚡ Urgent Beep (Loud)' }
   ];
 
-  let sharedAudioCtx = null;
-  let sharedAudioOut = null;
-
-  function ensureAudioGraph() {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
-      sharedAudioCtx = new AudioCtx();
-      sharedAudioOut = null;
-    }
-    if (!sharedAudioOut) {
-      // Master limiter keeps bold/loud sounds punchy with zero clipping or glitching
-      if (typeof sharedAudioCtx.createDynamicsCompressor === 'function') {
-        const comp = sharedAudioCtx.createDynamicsCompressor();
-        comp.threshold.value = -12;
-        comp.knee.value = 18;
-        comp.ratio.value = 6;
-        comp.attack.value = 0.005;
-        comp.release.value = 0.12;
-        comp.connect(sharedAudioCtx.destination);
-        sharedAudioOut = comp;
-      } else {
-        sharedAudioOut = sharedAudioCtx.destination;
-      }
-    }
-    return { ctx: sharedAudioCtx, out: sharedAudioOut };
-  }
-
-  function unlockAudio() {
-    try {
-      const g = ensureAudioGraph();
-      if (g && g.ctx.state === 'suspended') {
-        g.ctx.resume().catch(() => {});
-      }
-    } catch (_) {}
-  }
+  const wavCache = {};
+  let activeAudioEl = null;
 
   function getAlertSound() {
     try {
@@ -342,101 +308,169 @@
     return valid;
   }
 
-  function scheduleTone(ctx, out, { freq, start, dur, peak, type = 'sine', endFreq = null, cutoff = 0 }) {
-    const safeDur = Math.max(0.05, Number(dur) || 0.15);
-    const attack = Math.min(0.018, safeDur * 0.2);
-    const release = Math.min(0.06, safeDur * 0.35);
-    const holdEnd = Math.max(start + attack + 0.005, start + safeDur - release);
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(40, freq), start);
-    if (endFreq != null) {
-      osc.frequency.linearRampToValueAtTime(Math.max(40, endFreq), start + safeDur);
+  function encodeWavDataUrl(samples, sampleRate) {
+    const numSamples = samples.length;
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i));
+    };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true); // PCM
+    view.setUint16(22, 1, true); // Mono
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+    for (let i = 0; i < numSamples; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]));
+      view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
     }
+    const bytes = new Uint8Array(buffer);
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return 'data:audio/wav;base64,' + btoa(bin);
+  }
 
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.linearRampToValueAtTime(peak, start + attack);
-    gain.gain.setValueAtTime(peak, holdEnd);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + safeDur);
+  function addVoice(samples, sr, { f0, f1 = null, start, dur, amp, wave = 'sine', decay = 4, harmonics = null }) {
+    const i0 = Math.max(0, Math.floor(start * sr));
+    const count = Math.max(1, Math.floor(dur * sr));
+    const iEnd = Math.min(samples.length, i0 + count);
+    const attack = Math.min(0.012, dur * 0.15);
+    let phase = 0;
 
-    if (cutoff > 0 && typeof ctx.createBiquadFilter === 'function') {
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(cutoff, start);
-      filter.Q.setValueAtTime(0.8, start);
-      osc.connect(filter);
-      filter.connect(gain);
+    for (let idx = i0; idx < iEnd; idx++) {
+      const t = (idx - i0) / sr;
+      const frac = t / dur;
+      const freq = f1 != null ? f0 + (f1 - f0) * frac : f0;
+      phase += (2 * Math.PI * freq) / sr;
+
+      let v = 0;
+      if (harmonics) {
+        for (let h = 0; h < harmonics.length; h++) {
+          v += harmonics[h] * Math.sin(phase * (h + 1));
+        }
+      } else if (wave === 'tri') {
+        v = (2 / Math.PI) * Math.asin(Math.sin(phase));
+      } else if (wave === 'warm-saw') {
+        // Band-limited smooth sawtooth (rich & bold, zero harsh alias/clip)
+        v = (Math.sin(phase) + 0.5 * Math.sin(phase * 2) + 0.33 * Math.sin(phase * 3) + 0.22 * Math.sin(phase * 4)) / 1.45;
+      } else if (wave === 'buzz') {
+        // Band-limited bold restaurant buzzer (punchy odd harmonics, plays on every speaker)
+        v = (Math.sin(phase) + 0.45 * Math.sin(phase * 3) + 0.25 * Math.sin(phase * 5) + 0.18 * Math.sin(phase * 2)) / 1.4;
+      } else {
+        v = Math.sin(phase);
+      }
+
+      let env = 1;
+      if (t < attack) env = t / attack;
+      else env = Math.exp(-decay * ((t - attack) / Math.max(0.01, dur - attack)));
+      // Smooth final 12ms fade-out prevents end click
+      const rem = dur - t;
+      if (rem < 0.012) env *= Math.max(0, rem / 0.012);
+
+      samples[idx] += v * amp * env;
+    }
+  }
+
+  function buildPresetWav(preset, kind) {
+    const cacheKey = `${preset}__${kind}`;
+    if (wavCache[cacheKey]) return wavCache[cacheKey];
+
+    const sr = 22050;
+    const totalDur = preset === 'agg-siren' ? 0.96 : preset === 'agg-buzzer' ? 0.96 : preset === 'sweet-harp' ? 0.95 : 0.85;
+    const samples = new Float32Array(Math.ceil(totalDur * sr));
+
+    if (preset === 'sweet-bell') {
+      // Rich harmonic desk bell (lower fundamental + shimmer so phone & laptop speakers hear it clearly)
+      const notes = kind === 'alert' ? [523.25, 659.25, 783.99, 1046.5] : [440, 554.37, 659.25, 880];
+      notes.forEach((f, i) => {
+        addVoice(samples, sr, { f0: f, start: i * 0.11, dur: 0.48, amp: 0.36, decay: 3.4, harmonics: [1.0, 0.38, 0.18] });
+      });
+    } else if (preset === 'sweet-marimba') {
+      const notes = kind === 'alert' ? [523.25, 659.25, 783.99, 1046.5] : [440, 554.37, 659.25, 880];
+      notes.forEach((f, i) => {
+        addVoice(samples, sr, { f0: f, start: i * 0.1, dur: 0.28, amp: 0.45, wave: 'tri', decay: 5.5 });
+      });
+    } else if (preset === 'sweet-harp') {
+      const notes = kind === 'alert' ? [392, 493.88, 587.33, 783.99, 987.77] : [329.63, 440, 523.25, 659.25, 783.99];
+      notes.forEach((f, i) => {
+        addVoice(samples, sr, { f0: f, start: i * 0.085, dur: 0.52, amp: 0.3, decay: 3.0, harmonics: [1.0, 0.25] });
+      });
+    } else if (preset === 'agg-siren') {
+      const sweeps = kind === 'alert'
+        ? [[580, 1080], [1080, 580], [640, 1180], [1180, 640]]
+        : [[560, 980], [980, 560], [560, 980]];
+      sweeps.forEach(([f0, f1], i) => {
+        addVoice(samples, sr, { f0, f1, start: i * 0.22, dur: 0.21, amp: 0.58, wave: 'warm-saw', decay: 0.35 });
+      });
+    } else if (preset === 'agg-buzzer') {
+      // Bold, unmistakable multi-harmonic buzzer (lower 440–660 Hz base carries far on any speaker)
+      const pulses = kind === 'alert' ? [520, 520, 680, 680] : [480, 480, 620];
+      pulses.forEach((f, i) => {
+        addVoice(samples, sr, { f0: f, start: i * 0.22, dur: 0.16, amp: 0.62, wave: 'buzz', decay: 0.45 });
+      });
+    } else if (preset === 'agg-rapid') {
+      const freqs = kind === 'alert' ? [980, 980, 980, 1320] : [880, 880, 1180];
+      freqs.forEach((f, i) => {
+        addVoice(samples, sr, { f0: f, start: i * 0.145, dur: 0.105, amp: 0.6, wave: 'buzz', decay: 0.6 });
+      });
     } else {
-      osc.connect(gain);
+      // Classic original chime (default)
+      const notes = kind === 'alert' ? [880, 1174.66, 880] : [523.25, 659.25, 783.99];
+      const step = kind === 'alert' ? 0.135 : 0.115;
+      notes.forEach((f, i) => {
+        addVoice(samples, sr, { f0: f, start: i * step, dur: 0.34, amp: kind === 'alert' ? 0.45 : 0.35, wave: kind === 'alert' ? 'tri' : 'sine', decay: 3.6 });
+      });
     }
-    gain.connect(out);
-    osc.start(start);
-    osc.stop(start + safeDur + 0.025);
+
+    // Peak-normalize safely to 0.88 so EVERY preset is bold, clear & never clips
+    let maxAbs = 0;
+    for (let i = 0; i < samples.length; i++) {
+      const a = Math.abs(samples[i]);
+      if (a > maxAbs) maxAbs = a;
+    }
+    const targetPeak = (preset.startsWith('agg-')) ? 0.88 : (preset === 'classic' ? 0.72 : 0.68);
+    if (maxAbs > 0.001) {
+      const scale = targetPeak / maxAbs;
+      for (let i = 0; i < samples.length; i++) samples[i] *= scale;
+    }
+
+    const url = encodeWavDataUrl(samples, sr);
+    wavCache[cacheKey] = url;
+    return url;
+  }
+
+  function unlockAudio() {
+    try {
+      // Pre-build selected preset silently on first tap
+      buildPresetWav(getAlertSound(), 'alert');
+    } catch (_) {}
   }
 
   function playChime(kind = 'order', overridePreset = null) {
     if (!state.settings.soundEnabled && !overridePreset) return;
     try {
-      const g = ensureAudioGraph();
-      if (!g) return;
-      const { ctx, out } = g;
       const preset = overridePreset || getAlertSound();
-
-      const run = () => {
-        const now = ctx.currentTime + 0.03;
-
-        if (preset === 'sweet-bell') {
-          const notes = kind === 'alert' ? [783.99, 987.77, 1318.51, 1567.98] : [659.25, 880, 1046.5, 1318.51];
-          notes.forEach((f, i) => {
-            scheduleTone(ctx, out, { freq: f, start: now + i * 0.1, dur: 0.44, peak: 0.18, type: 'sine' });
-          });
-        } else if (preset === 'sweet-marimba') {
-          const notes = kind === 'alert' ? [587.33, 783.99, 987.77, 1174.66] : [523.25, 659.25, 783.99, 1046.5];
-          notes.forEach((f, i) => {
-            scheduleTone(ctx, out, { freq: f, start: now + i * 0.095, dur: 0.22, peak: 0.24, type: 'triangle' });
-          });
-        } else if (preset === 'sweet-harp') {
-          const notes = kind === 'alert' ? [440, 554.37, 659.25, 880, 1108.73] : [392, 493.88, 587.33, 783.99, 987.77];
-          notes.forEach((f, i) => {
-            scheduleTone(ctx, out, { freq: f, start: now + i * 0.075, dur: 0.5, peak: 0.15, type: 'sine' });
-          });
-        } else if (preset === 'agg-siren') {
-          // Bold smooth alternating kitchen siren (filtered sawtooth, zero harsh glitch)
-          const sweeps = kind === 'alert'
-            ? [[660, 1180], [1180, 660], [720, 1280], [1280, 720]]
-            : [[660, 1120], [1120, 660], [660, 1120]];
-          sweeps.forEach(([f1, f2], i) => {
-            scheduleTone(ctx, out, { freq: f1, endFreq: f2, start: now + i * 0.21, dur: 0.2, peak: 0.26, type: 'sawtooth', cutoff: 2600 });
-          });
-        } else if (preset === 'agg-buzzer') {
-          // Punchy loud restaurant buzzer (filtered square wave, crisp gaps)
-          const pulses = kind === 'alert' ? [820, 820, 1080, 1080] : [800, 800, 1040];
-          pulses.forEach((f, i) => {
-            scheduleTone(ctx, out, { freq: f, start: now + i * 0.22, dur: 0.16, peak: 0.24, type: 'square', cutoff: 2200 });
-          });
-        } else if (preset === 'agg-rapid') {
-          // Crisp loud rapid triple/quad beep
-          const freqs = kind === 'alert' ? [1320, 1320, 1320, 1660] : [1240, 1240, 1560];
-          freqs.forEach((f, i) => {
-            scheduleTone(ctx, out, { freq: f, start: now + i * 0.14, dur: 0.095, peak: 0.3, type: 'triangle', cutoff: 3400 });
-          });
-        } else {
-          // Classic original chime (default)
-          const notes = kind === 'alert' ? [880, 1174.66, 880] : [523.25, 659.25, 783.99];
-          const peak = kind === 'alert' ? 0.24 : 0.15;
-          const step = kind === 'alert' ? 0.135 : 0.115;
-          notes.forEach((freq, i) => {
-            scheduleTone(ctx, out, { freq, start: now + i * step, dur: 0.3, peak, type: kind === 'alert' ? 'triangle' : 'sine' });
-          });
-        }
-      };
-
-      if (ctx.state === 'suspended') {
-        ctx.resume().then(run).catch(() => {});
-      } else {
-        run();
+      const url = buildPresetWav(preset, kind === 'alert' ? 'alert' : 'order');
+      if (activeAudioEl) {
+        try { activeAudioEl.pause(); activeAudioEl.currentTime = 0; } catch (_) {}
+      }
+      const audio = new Audio(url);
+      audio.volume = 1.0;
+      activeAudioEl = audio;
+      const p = audio.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {});
       }
     } catch (_) { /* autoplay blocked */ }
   }
