@@ -1352,7 +1352,42 @@
     emitStatus();
   }
 
-  // Account Security: Change Restaurant Owner Email with OTP
+  // Account Security: Step 1 — Verify CURRENT/PREVIOUS Owner Email via real Supabase OTP
+  async function requestCurrentEmailOtp() {
+    if (!supabase || !status.user || status.user.isAnonymous) {
+      throw new Error('Sign in with your Restaurant Owner or Platform Admin account first.');
+    }
+    const curEmail = String(status.user.email || '').trim().toLowerCase();
+    if (!curEmail || !curEmail.includes('@')) {
+      throw new Error('No current email address found on this account.');
+    }
+    const { error } = await supabase.auth.signInWithOtp({
+      email: curEmail,
+      options: { shouldCreateUser: false }
+    });
+    if (error) throw error;
+    return curEmail;
+  }
+
+  async function verifyCurrentEmailOtp(otpToken) {
+    if (!supabase || !status.user || status.user.isAnonymous) {
+      throw new Error('Sign in first.');
+    }
+    const curEmail = String(status.user.email || '').trim().toLowerCase();
+    const cleanOtp = String(otpToken || '').replace(/\D+/g, '');
+    if (cleanOtp.length < 6) {
+      throw new Error('Enter the 6-digit OTP code sent to your current email.');
+    }
+    const { error } = await supabase.auth.verifyOtp({
+      email: curEmail,
+      token: cleanOtp,
+      type: 'email'
+    });
+    if (error) throw error;
+    return curEmail;
+  }
+
+  // Account Security: Step 2 — Change Restaurant Owner Email with OTP on NEW email
   async function requestEmailChangeOtp(newEmail) {
     if (!supabase || !status.user || status.user.isAnonymous) {
       throw new Error('Sign in with your Restaurant Owner or Platform Admin account first.');
@@ -1614,6 +1649,8 @@
     resetStaffPassword,
     updateStaffPassword,
     clearPasswordRecovery,
+    requestCurrentEmailOtp,
+    verifyCurrentEmailOtp,
     requestEmailChangeOtp,
     verifyEmailChangeOtp,
     requestPasswordChangeOtp,
