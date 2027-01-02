@@ -17,7 +17,13 @@
     draftAddons: [],
     quickPhotoDataUrl: null,
     quickPhotoBlob: null,
-    lastCreatedStaff: null // { name, staffCode, role, hasLogin }
+    lastCreatedStaff: null, // { name, staffCode, role, hasLogin }
+    secEmailPending: '',
+    secEmailMsg: '',
+    secEmailErr: '',
+    secPwSentTo: '',
+    secPwMsg: '',
+    secPwErr: ''
   };
 
   const ADDON_PRESETS = [
@@ -448,6 +454,8 @@
 
       ${renderFeedbackSection()}
 
+      ${renderAccountSecuritySection()}
+
       ${renderStaffDirectorySection()}
 
       ${(ui.addOpen || ui.editingId) ? renderDishModal(state) : ''}
@@ -611,6 +619,103 @@
             : `<div class="small muted" style="text-align:center;padding:18px;">No customer ratings yet.</div>`
           }
         </div>
+      </section>
+    `;
+  }
+
+  function renderAccountSecuritySection() {
+    const cs = global.CloudSync ? global.CloudSync.getStatus() : { mode: 'local', staff: null, user: null, restaurantCode: '' };
+    const isMgr = Boolean(cs.isSuperAdmin || cs.staff?.role === 'owner' || cs.staff?.role === 'admin');
+    if (cs.mode === 'cloud' && !isMgr) return '';
+    const curEmail = cs.user?.email || cs.staff?.email || 'Not signed in';
+    const isCloud = cs.mode === 'cloud' && Boolean(cs.user && !cs.user.isAnonymous);
+
+    return `
+      <section style="margin-top:28px;">
+        <div class="flex items-end justify-between gap-2 wrap" style="margin-bottom:12px;">
+          <div>
+            <h2 style="font-family:var(--font-display);margin:0;font-size:1.26rem;">🔐 Account Email &amp; Password <span class="badge badge-sage" style="vertical-align:middle;margin-left:6px;font-size:0.68rem;">OTP Verified</span></h2>
+            <p class="small muted" style="margin:2px 0 0;">Change your restaurant owner email or password securely with 6-digit email OTP verification.</p>
+          </div>
+          <div class="flex items-center gap-2 wrap">
+            <span class="badge badge-neutral">${Store.esc(curEmail)}</span>
+            ${cs.restaurantCode ? `<span class="badge badge-dark mono">ID: ${Store.esc(cs.restaurantCode)}</span>` : ''}
+          </div>
+        </div>
+
+        ${!isCloud
+          ? `<div class="card" style="padding:16px 18px;"><div class="small muted">Sign in with your Supabase Restaurant Owner account to change email or password with OTP.</div></div>`
+          : `<div class="form-grid" style="gap:16px;">
+              <!-- Change Email Card -->
+              <div class="card" style="padding:18px 20px;">
+                <h3 style="font-family:var(--font-display);margin:0 0 4px;font-size:1.06rem;">✉️ Change Owner Email</h3>
+                <p class="xs muted" style="margin:0 0 12px;">Current: <strong>${Store.esc(curEmail)}</strong>. OTP is sent to the new email address. Your Restaurant Login ID stays the same.</p>
+
+                ${ui.secEmailErr ? `<div class="alerts-banner" style="margin:0 0 10px;padding:8px 10px;"><span class="xs fw-600" style="color:var(--danger);">${Store.esc(ui.secEmailErr)}</span></div>` : ''}
+                ${ui.secEmailMsg ? `<div class="card" style="margin:0 0 10px;padding:8px 10px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="xs fw-600" style="color:var(--sage);">${Store.esc(ui.secEmailMsg)}</span></div>` : ''}
+
+                ${!ui.secEmailPending
+                  ? `<form id="sec-email-send-form" class="flex-col gap-2">
+                      <div class="field">
+                        <label for="sec-new-email">New Email Address *</label>
+                        <input id="sec-new-email" class="input" type="email" name="newEmail" required placeholder="new-owner@restaurant.com" />
+                      </div>
+                      <button type="submit" class="btn btn-dark btn-sm" id="btn-sec-email-send" style="align-self:flex-start;margin-top:4px;">Send OTP to New Email →</button>
+                    </form>`
+                  : `<form id="sec-email-verify-form" class="flex-col gap-2">
+                      <div class="field">
+                        <label>Pending New Email</label>
+                        <input class="input" value="${Store.esc(ui.secEmailPending)}" readonly style="background:var(--bg-alt);" />
+                      </div>
+                      <div class="field">
+                        <label for="sec-email-otp">6-Digit OTP Code *</label>
+                        <input id="sec-email-otp" class="input mono" type="text" name="otp" inputmode="numeric" maxlength="8" required placeholder="Enter 6-digit OTP" style="letter-spacing:0.18em;font-weight:700;" />
+                      </div>
+                      <div class="flex gap-2 wrap" style="margin-top:4px;">
+                        <button type="submit" class="btn btn-primary btn-sm" id="btn-sec-email-verify">✓ Verify OTP &amp; Change Email</button>
+                        <button type="button" class="btn btn-outline btn-sm" id="btn-sec-email-resend">Resend OTP</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="btn-sec-email-cancel">Cancel</button>
+                      </div>
+                    </form>`
+                }
+              </div>
+
+              <!-- Change Password Card -->
+              <div class="card" style="padding:18px 20px;">
+                <h3 style="font-family:var(--font-display);margin:0 0 4px;font-size:1.06rem;">🔑 Change Owner Password</h3>
+                <p class="xs muted" style="margin:0 0 12px;">We send a 6-digit OTP code to <strong>${Store.esc(curEmail)}</strong> to confirm it's you before updating your password.</p>
+
+                ${ui.secPwErr ? `<div class="alerts-banner" style="margin:0 0 10px;padding:8px 10px;"><span class="xs fw-600" style="color:var(--danger);">${Store.esc(ui.secPwErr)}</span></div>` : ''}
+                ${ui.secPwMsg ? `<div class="card" style="margin:0 0 10px;padding:8px 10px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="xs fw-600" style="color:var(--sage);">${Store.esc(ui.secPwMsg)}</span></div>` : ''}
+
+                ${!ui.secPwSentTo
+                  ? `<button type="button" class="btn btn-dark btn-sm" id="btn-sec-pw-send">Send OTP to Current Email →</button>`
+                  : `<form id="sec-pw-verify-form" class="flex-col gap-2">
+                      <div class="field">
+                        <label for="sec-pw-otp">6-Digit OTP Code *</label>
+                        <input id="sec-pw-otp" class="input mono" type="text" name="otp" inputmode="numeric" maxlength="8" required placeholder="Enter 6-digit OTP" style="letter-spacing:0.18em;font-weight:700;" />
+                      </div>
+                      <div class="field">
+                        <label for="sec-pw-new">New Password * <span class="xs muted" style="text-transform:none;">(min 6 chars)</span></label>
+                        <input id="sec-pw-new" class="input" type="password" name="newPassword" minlength="6" required placeholder="Enter new password" autocomplete="new-password" />
+                      </div>
+                      <div class="field">
+                        <label for="sec-pw-confirm">Confirm New Password *</label>
+                        <input id="sec-pw-confirm" class="input" type="password" name="confirmPassword" minlength="6" required placeholder="Re-enter new password" autocomplete="new-password" />
+                      </div>
+                      <div class="flex gap-2 wrap" style="margin-top:4px;">
+                        <button type="submit" class="btn btn-primary btn-sm" id="btn-sec-pw-verify">✓ Verify OTP &amp; Update Password</button>
+                        <button type="button" class="btn btn-outline btn-sm" id="btn-sec-pw-resend">Resend OTP</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="btn-sec-pw-cancel">Cancel</button>
+                      </div>
+                    </form>`
+                }
+              </div>
+            </div>
+            <p class="xs muted" style="margin:10px 0 0;">
+              💡 OTP codes are sent by Supabase Auth. If an email contains a link instead of a 6-digit code, include <code class="mono">{{ .Token }}</code> inside the <strong>Change Email Address</strong> and <strong>Reauthentication</strong> email templates in Supabase Dashboard → Authentication → Emails.
+            </p>`
+        }
       </section>
     `;
   }
@@ -1289,6 +1394,160 @@
         }
       });
     });
+
+    // Account Security (Change Owner Email & Password with OTP)
+    const secEmailSendForm = container.querySelector('#sec-email-send-form');
+    if (secEmailSendForm) {
+      secEmailSendForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = secEmailSendForm.querySelector('#btn-sec-email-send');
+        const fd = new FormData(secEmailSendForm);
+        const newEmail = String(fd.get('newEmail') || '').trim().toLowerCase();
+        ui.secEmailErr = '';
+        ui.secEmailMsg = '';
+        try {
+          if (btn) { btn.disabled = true; btn.textContent = 'Sending OTP…'; }
+          await global.CloudSync.requestEmailChangeOtp(newEmail);
+          ui.secEmailPending = newEmail;
+          ui.secEmailMsg = `OTP sent to ${newEmail}. Check your inbox (and spam folder).`;
+          App.toast(`OTP sent to ${newEmail}!`, 'sage');
+          rerender();
+        } catch (err) {
+          ui.secEmailErr = err?.message || 'Failed to send email change OTP.';
+          rerender();
+        }
+      });
+    }
+
+    const secEmailVerifyForm = container.querySelector('#sec-email-verify-form');
+    if (secEmailVerifyForm) {
+      secEmailVerifyForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = secEmailVerifyForm.querySelector('#btn-sec-email-verify');
+        const fd = new FormData(secEmailVerifyForm);
+        const otp = String(fd.get('otp') || '').trim();
+        ui.secEmailErr = '';
+        try {
+          if (btn) { btn.disabled = true; btn.textContent = 'Verifying…'; }
+          const updated = await global.CloudSync.verifyEmailChangeOtp(ui.secEmailPending, otp);
+          ui.secEmailPending = '';
+          ui.secEmailMsg = `✓ Email verified & updated to ${updated}!`;
+          App.toast(`Owner email changed to ${updated}!`, 'sage');
+          rerender();
+        } catch (err) {
+          ui.secEmailErr = err?.message || 'Invalid or expired OTP code.';
+          rerender();
+        }
+      });
+    }
+
+    const secEmailResend = container.querySelector('#btn-sec-email-resend');
+    if (secEmailResend && ui.secEmailPending) {
+      secEmailResend.addEventListener('click', async () => {
+        ui.secEmailErr = '';
+        try {
+          secEmailResend.disabled = true;
+          await global.CloudSync.requestEmailChangeOtp(ui.secEmailPending);
+          ui.secEmailMsg = `New OTP resent to ${ui.secEmailPending}.`;
+          App.toast('OTP resent!', 'sage');
+          rerender();
+        } catch (err) {
+          ui.secEmailErr = err?.message || 'Could not resend OTP.';
+          rerender();
+        }
+      });
+    }
+
+    const secEmailCancel = container.querySelector('#btn-sec-email-cancel');
+    if (secEmailCancel) {
+      secEmailCancel.addEventListener('click', () => {
+        ui.secEmailPending = '';
+        ui.secEmailErr = '';
+        ui.secEmailMsg = '';
+        rerender();
+      });
+    }
+
+    const secPwSend = container.querySelector('#btn-sec-pw-send');
+    if (secPwSend) {
+      secPwSend.addEventListener('click', async () => {
+        ui.secPwErr = '';
+        ui.secPwMsg = '';
+        try {
+          secPwSend.disabled = true;
+          secPwSend.textContent = 'Sending OTP…';
+          const sentTo = await global.CloudSync.requestPasswordChangeOtp();
+          ui.secPwSentTo = sentTo || 'your email';
+          ui.secPwMsg = `OTP sent to ${ui.secPwSentTo}. Check your inbox (and spam folder).`;
+          App.toast('Password OTP sent to your email!', 'sage');
+          rerender();
+        } catch (err) {
+          ui.secPwErr = err?.message || 'Could not send password OTP.';
+          rerender();
+        }
+      });
+    }
+
+    const secPwVerifyForm = container.querySelector('#sec-pw-verify-form');
+    if (secPwVerifyForm) {
+      secPwVerifyForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = secPwVerifyForm.querySelector('#btn-sec-pw-verify');
+        const fd = new FormData(secPwVerifyForm);
+        const otp = String(fd.get('otp') || '').trim();
+        const newPw = String(fd.get('newPassword') || '');
+        const confirmPw = String(fd.get('confirmPassword') || '');
+        ui.secPwErr = '';
+        if (newPw.length < 6) {
+          ui.secPwErr = 'New password must be at least 6 characters.';
+          rerender();
+          return;
+        }
+        if (newPw !== confirmPw) {
+          ui.secPwErr = 'Passwords do not match.';
+          rerender();
+          return;
+        }
+        try {
+          if (btn) { btn.disabled = true; btn.textContent = 'Updating…'; }
+          await global.CloudSync.verifyPasswordChangeOtp(otp, newPw);
+          ui.secPwSentTo = '';
+          ui.secPwMsg = '✓ Password updated successfully!';
+          App.toast('Password updated securely with OTP!', 'sage');
+          rerender();
+        } catch (err) {
+          ui.secPwErr = err?.message || 'Invalid or expired OTP code.';
+          rerender();
+        }
+      });
+    }
+
+    const secPwResend = container.querySelector('#btn-sec-pw-resend');
+    if (secPwResend) {
+      secPwResend.addEventListener('click', async () => {
+        ui.secPwErr = '';
+        try {
+          secPwResend.disabled = true;
+          const sentTo = await global.CloudSync.requestPasswordChangeOtp();
+          ui.secPwMsg = `New OTP resent to ${sentTo || ui.secPwSentTo}.`;
+          App.toast('OTP resent!', 'sage');
+          rerender();
+        } catch (err) {
+          ui.secPwErr = err?.message || 'Could not resend OTP.';
+          rerender();
+        }
+      });
+    }
+
+    const secPwCancel = container.querySelector('#btn-sec-pw-cancel');
+    if (secPwCancel) {
+      secPwCancel.addEventListener('click', () => {
+        ui.secPwSentTo = '';
+        ui.secPwErr = '';
+        ui.secPwMsg = '';
+        rerender();
+      });
+    }
 
     const copyCodeBtn = container.querySelector('#btn-copy-rest-code');
     if (copyCodeBtn) {
