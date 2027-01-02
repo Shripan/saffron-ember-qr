@@ -1352,6 +1352,79 @@
     emitStatus();
   }
 
+  // Account Security: Change Restaurant Owner Email with OTP
+  async function requestEmailChangeOtp(newEmail) {
+    if (!supabase || !status.user || status.user.isAnonymous) {
+      throw new Error('Sign in with your Restaurant Owner or Platform Admin account first.');
+    }
+    const clean = String(newEmail || '').trim().toLowerCase();
+    if (!clean || !clean.includes('@')) {
+      throw new Error('Enter a valid new email address.');
+    }
+    if (clean === String(status.user.email || '').toLowerCase()) {
+      throw new Error('New email must be different from your current email.');
+    }
+    const { error } = await supabase.auth.updateUser({ email: clean });
+    if (error) throw error;
+    return clean;
+  }
+
+  async function verifyEmailChangeOtp(newEmail, otpToken) {
+    if (!supabase || !status.user || status.user.isAnonymous) {
+      throw new Error('Sign in first.');
+    }
+    const cleanEmail = String(newEmail || '').trim().toLowerCase();
+    const cleanOtp = String(otpToken || '').replace(/\D+/g, '');
+    if (cleanOtp.length < 6) {
+      throw new Error('Enter the 6-digit OTP code from your email.');
+    }
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanOtp,
+      type: 'email_change'
+    });
+    if (error) throw error;
+    // Sync verified email to public.restaurant_staff & public.restaurants.owner_email
+    const { data: syncedEmail, error: syncErr } = await supabase.rpc('sync_my_owner_email');
+    if (syncErr) throw syncErr;
+    const finalEmail = syncedEmail || data?.user?.email || cleanEmail;
+    status.user = { ...status.user, email: finalEmail };
+    if (status.staff) status.staff = { ...status.staff, email: finalEmail };
+    emitStatus();
+    if (status.isSuperAdmin) await fetchAllRestaurants();
+    await fetchStaffList();
+    return finalEmail;
+  }
+
+  // Account Security: Change Restaurant Owner Password with Email OTP (reauthenticate nonce)
+  async function requestPasswordChangeOtp() {
+    if (!supabase || !status.user || status.user.isAnonymous) {
+      throw new Error('Sign in with your Restaurant Owner or Platform Admin account first.');
+    }
+    const { error } = await supabase.auth.reauthenticate();
+    if (error) throw error;
+    return status.user.email || '';
+  }
+
+  async function verifyPasswordChangeOtp(otpToken, newPassword) {
+    if (!supabase || !status.user || status.user.isAnonymous) {
+      throw new Error('Sign in first.');
+    }
+    const cleanOtp = String(otpToken || '').replace(/\D+/g, '');
+    if (cleanOtp.length < 6) {
+      throw new Error('Enter the 6-digit OTP code sent to your current email.');
+    }
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error('New password must be at least 6 characters.');
+    }
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+      nonce: cleanOtp
+    });
+    if (error) throw error;
+    return true;
+  }
+
   async function uploadBrandingLogo(blob) {
     if (!supabase || !status.staff) {
       throw new Error('Sign in as Staff or Admin to upload a website logo.');
@@ -1541,6 +1614,10 @@
     resetStaffPassword,
     updateStaffPassword,
     clearPasswordRecovery,
+    requestEmailChangeOtp,
+    verifyEmailChangeOtp,
+    requestPasswordChangeOtp,
+    verifyPasswordChangeOtp,
     signOutStaff,
     seedToCloud,
     saveConfigAndReload,
