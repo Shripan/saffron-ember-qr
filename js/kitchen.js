@@ -191,6 +191,9 @@
 
     const soundSel = container.querySelector('#kds-sound-select');
     if (soundSel) {
+      soundSel.addEventListener('pointerdown', () => {
+        if (Store.unlockAudio) Store.unlockAudio();
+      });
       soundSel.addEventListener('change', () => {
         const chosen = Store.setAlertSound(soundSel.value);
         const meta = (Store.SOUND_PRESETS || []).find((p) => p.id === chosen);
