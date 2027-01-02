@@ -292,6 +292,41 @@
   ];
 
   let sharedAudioCtx = null;
+  let sharedAudioOut = null;
+
+  function ensureAudioGraph() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+      sharedAudioCtx = new AudioCtx();
+      sharedAudioOut = null;
+    }
+    if (!sharedAudioOut) {
+      // Master limiter keeps bold/loud sounds punchy with zero clipping or glitching
+      if (typeof sharedAudioCtx.createDynamicsCompressor === 'function') {
+        const comp = sharedAudioCtx.createDynamicsCompressor();
+        comp.threshold.value = -12;
+        comp.knee.value = 18;
+        comp.ratio.value = 6;
+        comp.attack.value = 0.005;
+        comp.release.value = 0.12;
+        comp.connect(sharedAudioCtx.destination);
+        sharedAudioOut = comp;
+      } else {
+        sharedAudioOut = sharedAudioCtx.destination;
+      }
+    }
+    return { ctx: sharedAudioCtx, out: sharedAudioOut };
+  }
+
+  function unlockAudio() {
+    try {
+      const g = ensureAudioGraph();
+      if (g && g.ctx.state === 'suspended') {
+        g.ctx.resume().catch(() => {});
+      }
+    } catch (_) {}
+  }
 
   function getAlertSound() {
     try {
@@ -307,72 +342,101 @@
     return valid;
   }
 
-  function scheduleTone(ctx, { freq, start, dur, peak, type = 'sine', endFreq = null }) {
+  function scheduleTone(ctx, out, { freq, start, dur, peak, type = 'sine', endFreq = null, cutoff = 0 }) {
+    const safeDur = Math.max(0.05, Number(dur) || 0.15);
+    const attack = Math.min(0.018, safeDur * 0.2);
+    const release = Math.min(0.06, safeDur * 0.35);
+    const holdEnd = Math.max(start + attack + 0.005, start + safeDur - release);
+
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, start);
+    osc.frequency.setValueAtTime(Math.max(40, freq), start);
     if (endFreq != null) {
-      osc.frequency.linearRampToValueAtTime(endFreq, start + dur * 0.9);
+      osc.frequency.linearRampToValueAtTime(Math.max(40, endFreq), start + safeDur);
     }
-    gain.gain.setValueAtTime(0.0008, start);
-    gain.gain.exponentialRampToValueAtTime(peak, start + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0008, start + dur);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(peak, start + attack);
+    gain.gain.setValueAtTime(peak, holdEnd);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + safeDur);
+
+    if (cutoff > 0 && typeof ctx.createBiquadFilter === 'function') {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(cutoff, start);
+      filter.Q.setValueAtTime(0.8, start);
+      osc.connect(filter);
+      filter.connect(gain);
+    } else {
+      osc.connect(gain);
+    }
+    gain.connect(out);
     osc.start(start);
-    osc.stop(start + dur + 0.03);
+    osc.stop(start + safeDur + 0.025);
   }
 
   function playChime(kind = 'order', overridePreset = null) {
     if (!state.settings.soundEnabled && !overridePreset) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-      const ctx = sharedAudioCtx;
-      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-      const now = ctx.currentTime;
+      const g = ensureAudioGraph();
+      if (!g) return;
+      const { ctx, out } = g;
       const preset = overridePreset || getAlertSound();
 
-      if (preset === 'sweet-bell') {
-        const notes = kind === 'alert' ? [783.99, 987.77, 1318.51, 1567.98] : [659.25, 880, 1046.5, 1318.51];
-        notes.forEach((f, i) => {
-          scheduleTone(ctx, { freq: f, start: now + i * 0.095, dur: 0.46, peak: 0.13, type: 'sine' });
-        });
-      } else if (preset === 'sweet-marimba') {
-        const notes = kind === 'alert' ? [587.33, 783.99, 987.77, 1174.66] : [523.25, 659.25, 783.99, 1046.5];
-        notes.forEach((f, i) => {
-          scheduleTone(ctx, { freq: f, start: now + i * 0.085, dur: 0.22, peak: 0.18, type: 'triangle' });
-        });
-      } else if (preset === 'sweet-harp') {
-        const notes = kind === 'alert' ? [440, 554.37, 659.25, 880, 1108.73] : [392, 493.88, 587.33, 783.99, 987.77];
-        notes.forEach((f, i) => {
-          scheduleTone(ctx, { freq: f, start: now + i * 0.07, dur: 0.52, peak: 0.11, type: 'sine' });
-        });
-      } else if (preset === 'agg-siren') {
-        const pulses = kind === 'alert' ? [980, 620, 980, 620, 1040] : [880, 600, 880, 600];
-        pulses.forEach((f, i) => {
-          scheduleTone(ctx, { freq: f, endFreq: i % 2 === 0 ? f + 140 : f - 80, start: now + i * 0.14, dur: 0.135, peak: 0.22, type: 'sawtooth' });
-        });
-      } else if (preset === 'agg-buzzer') {
-        const pulses = kind === 'alert' ? [960, 960, 1280, 1280] : [920, 920, 1180];
-        pulses.forEach((f, i) => {
-          scheduleTone(ctx, { freq: f, start: now + i * 0.15, dur: 0.11, peak: 0.18, type: 'square' });
-        });
-      } else if (preset === 'agg-rapid') {
-        const count = kind === 'alert' ? 6 : 4;
-        for (let i = 0; i < count; i++) {
-          scheduleTone(ctx, { freq: i === count - 1 ? 1760 : 1380, start: now + i * 0.085, dur: 0.07, peak: 0.22, type: 'triangle' });
+      const run = () => {
+        const now = ctx.currentTime + 0.03;
+
+        if (preset === 'sweet-bell') {
+          const notes = kind === 'alert' ? [783.99, 987.77, 1318.51, 1567.98] : [659.25, 880, 1046.5, 1318.51];
+          notes.forEach((f, i) => {
+            scheduleTone(ctx, out, { freq: f, start: now + i * 0.1, dur: 0.44, peak: 0.18, type: 'sine' });
+          });
+        } else if (preset === 'sweet-marimba') {
+          const notes = kind === 'alert' ? [587.33, 783.99, 987.77, 1174.66] : [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((f, i) => {
+            scheduleTone(ctx, out, { freq: f, start: now + i * 0.095, dur: 0.22, peak: 0.24, type: 'triangle' });
+          });
+        } else if (preset === 'sweet-harp') {
+          const notes = kind === 'alert' ? [440, 554.37, 659.25, 880, 1108.73] : [392, 493.88, 587.33, 783.99, 987.77];
+          notes.forEach((f, i) => {
+            scheduleTone(ctx, out, { freq: f, start: now + i * 0.075, dur: 0.5, peak: 0.15, type: 'sine' });
+          });
+        } else if (preset === 'agg-siren') {
+          // Bold smooth alternating kitchen siren (filtered sawtooth, zero harsh glitch)
+          const sweeps = kind === 'alert'
+            ? [[660, 1180], [1180, 660], [720, 1280], [1280, 720]]
+            : [[660, 1120], [1120, 660], [660, 1120]];
+          sweeps.forEach(([f1, f2], i) => {
+            scheduleTone(ctx, out, { freq: f1, endFreq: f2, start: now + i * 0.21, dur: 0.2, peak: 0.26, type: 'sawtooth', cutoff: 2600 });
+          });
+        } else if (preset === 'agg-buzzer') {
+          // Punchy loud restaurant buzzer (filtered square wave, crisp gaps)
+          const pulses = kind === 'alert' ? [820, 820, 1080, 1080] : [800, 800, 1040];
+          pulses.forEach((f, i) => {
+            scheduleTone(ctx, out, { freq: f, start: now + i * 0.22, dur: 0.16, peak: 0.24, type: 'square', cutoff: 2200 });
+          });
+        } else if (preset === 'agg-rapid') {
+          // Crisp loud rapid triple/quad beep
+          const freqs = kind === 'alert' ? [1320, 1320, 1320, 1660] : [1240, 1240, 1560];
+          freqs.forEach((f, i) => {
+            scheduleTone(ctx, out, { freq: f, start: now + i * 0.14, dur: 0.095, peak: 0.3, type: 'triangle', cutoff: 3400 });
+          });
+        } else {
+          // Classic original chime (default)
+          const notes = kind === 'alert' ? [880, 1174.66, 880] : [523.25, 659.25, 783.99];
+          const peak = kind === 'alert' ? 0.24 : 0.15;
+          const step = kind === 'alert' ? 0.135 : 0.115;
+          notes.forEach((freq, i) => {
+            scheduleTone(ctx, out, { freq, start: now + i * step, dur: 0.3, peak, type: kind === 'alert' ? 'triangle' : 'sine' });
+          });
         }
+      };
+
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(run).catch(() => {});
       } else {
-        // Classic original chime (default)
-        const notes = kind === 'alert' ? [880, 1174.66, 880] : [523.25, 659.25, 783.99];
-        const peak = kind === 'alert' ? 0.2 : 0.12;
-        const step = kind === 'alert' ? 0.13 : 0.11;
-        notes.forEach((freq, i) => {
-          scheduleTone(ctx, { freq, start: now + i * step, dur: 0.32, peak, type: kind === 'alert' ? 'triangle' : 'sine' });
-        });
+        run();
       }
     } catch (_) { /* autoplay blocked */ }
   }
@@ -512,7 +576,7 @@
     esc, uid, randToken, formatMoney, timeAgo,
     calcOrderSubtotal, getItemUnitPrice, calcTotals, calcPromoDiscount,
     getTableUrl, getTableByCode, getTableStatus, getTableOpenTotal,
-    getCart, saveCart, playChime, getAlertSound, setAlertSound, SOUND_PRESETS,
+    getCart, saveCart, playChime, unlockAudio, getAlertSound, setAlertSound, SOUND_PRESETS,
 
     updateSettings(patch) {
       state.settings = { ...state.settings, ...patch };
