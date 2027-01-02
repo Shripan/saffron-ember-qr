@@ -18,6 +18,9 @@
     quickPhotoDataUrl: null,
     quickPhotoBlob: null,
     lastCreatedStaff: null, // { name, staffCode, role, hasLogin }
+    secEmailStep: 'verify-old', // 'verify-old' | 'enter-new' | 'verify-new'
+    secOldOtpSent: false,
+    secOldVerified: false,
     secEmailPending: '',
     secEmailMsg: '',
     secEmailErr: '',
@@ -646,44 +649,70 @@
         ${!isCloud
           ? `<div class="card" style="padding:16px 18px;"><div class="small muted">Sign in with your Supabase Restaurant Owner account to change email or password with OTP.</div></div>`
           : `<div class="form-grid" style="gap:16px;">
-              <!-- Change Email Card -->
+              <!-- Change Email Card (2-Stage OTP: Previous Email -> New Email) -->
               <div class="card" style="padding:18px 20px;">
-                <h3 style="font-family:var(--font-display);margin:0 0 4px;font-size:1.06rem;">✉️ Change Owner Email</h3>
-                <p class="xs muted" style="margin:0 0 12px;">Current: <strong>${Store.esc(curEmail)}</strong>. OTP is sent to the new email address. Your Restaurant Login ID stays the same.</p>
+                <div class="flex items-center justify-between gap-2 wrap" style="margin-bottom:4px;">
+                  <h3 style="font-family:var(--font-display);margin:0;font-size:1.06rem;">✉️ Change Owner Email</h3>
+                  <span class="badge ${ui.secOldVerified ? 'badge-sage' : 'badge-amber'}" style="font-size:0.65rem;">
+                    ${ui.secEmailStep === 'verify-new' ? 'Step 3/3: Verify New' : ui.secOldVerified ? 'Step 2/3: Add New Email' : 'Step 1/3: Verify Current'}
+                  </span>
+                </div>
+                <p class="xs muted" style="margin:0 0 12px;">
+                  ${!ui.secOldVerified
+                    ? `First verify your previous email (<strong>${Store.esc(curEmail)}</strong>) with OTP. Only after verification will the new email option appear.`
+                    : `Previous email verified ✓. Now enter your new email address and confirm it with a second OTP.`}
+                </p>
 
                 ${ui.secEmailErr ? `<div class="alerts-banner" style="margin:0 0 10px;padding:8px 10px;"><span class="xs fw-600" style="color:var(--danger);">${Store.esc(ui.secEmailErr)}</span></div>` : ''}
                 ${ui.secEmailMsg ? `<div class="card" style="margin:0 0 10px;padding:8px 10px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="xs fw-600" style="color:var(--sage);">${Store.esc(ui.secEmailMsg)}</span></div>` : ''}
 
-                ${!ui.secEmailPending
-                  ? `<form id="sec-email-send-form" class="flex-col gap-2">
-                      <div class="field">
-                        <label for="sec-new-email">New Email Address *</label>
-                        <input id="sec-new-email" class="input" type="email" name="newEmail" required placeholder="new-owner@restaurant.com" />
-                      </div>
-                      <button type="submit" class="btn btn-dark btn-sm" id="btn-sec-email-send" style="align-self:flex-start;margin-top:4px;">Send OTP to New Email →</button>
-                    </form>`
-                  : `<form id="sec-email-verify-form" class="flex-col gap-2">
-                      <div class="field">
-                        <label>Pending New Email</label>
-                        <input class="input" value="${Store.esc(ui.secEmailPending)}" readonly style="background:var(--bg-alt);" />
-                      </div>
-                      <div class="field">
-                        <label for="sec-email-otp">6-Digit OTP Code *</label>
-                        <input id="sec-email-otp" class="input mono" type="text" name="otp" inputmode="numeric" maxlength="8" required placeholder="Enter 6-digit OTP" style="letter-spacing:0.18em;font-weight:700;" />
-                      </div>
-                      <div class="flex gap-2 wrap" style="margin-top:4px;">
-                        <button type="submit" class="btn btn-primary btn-sm" id="btn-sec-email-verify">✓ Verify OTP &amp; Change Email</button>
-                        <button type="button" class="btn btn-outline btn-sm" id="btn-sec-email-resend">Resend OTP</button>
-                        <button type="button" class="btn btn-ghost btn-sm" id="btn-sec-email-cancel">Cancel</button>
-                      </div>
-                    </form>`
+                ${!ui.secOldVerified
+                  ? (!ui.secOldOtpSent
+                    ? `<button type="button" class="btn btn-dark btn-sm" id="btn-sec-old-send">Send OTP to Current Email →</button>`
+                    : `<form id="sec-old-verify-form" class="flex-col gap-2">
+                        <div class="field">
+                          <label for="sec-old-otp">OTP Sent to ${Store.esc(curEmail)} *</label>
+                          <input id="sec-old-otp" class="input mono" type="text" name="otp" inputmode="numeric" maxlength="8" required placeholder="Enter 6-digit OTP" style="letter-spacing:0.18em;font-weight:700;" />
+                        </div>
+                        <div class="flex gap-2 wrap" style="margin-top:4px;">
+                          <button type="submit" class="btn btn-primary btn-sm" id="btn-sec-old-verify">✓ Verify Previous Email</button>
+                          <button type="button" class="btn btn-outline btn-sm" id="btn-sec-old-resend">Resend OTP</button>
+                          <button type="button" class="btn btn-ghost btn-sm" id="btn-sec-email-cancel">Cancel</button>
+                        </div>
+                      </form>`)
+                  : (!ui.secEmailPending
+                    ? `<form id="sec-email-send-form" class="flex-col gap-2">
+                        <div class="field">
+                          <label for="sec-new-email">New Email Address *</label>
+                          <input id="sec-new-email" class="input" type="email" name="newEmail" required placeholder="new-owner@restaurant.com" />
+                        </div>
+                        <div class="flex gap-2 wrap" style="margin-top:4px;">
+                          <button type="submit" class="btn btn-dark btn-sm" id="btn-sec-email-send">Send OTP to New Email →</button>
+                          <button type="button" class="btn btn-ghost btn-sm" id="btn-sec-email-cancel">Cancel</button>
+                        </div>
+                      </form>`
+                    : `<form id="sec-email-verify-form" class="flex-col gap-2">
+                        <div class="field">
+                          <label>Pending New Email</label>
+                          <input class="input" value="${Store.esc(ui.secEmailPending)}" readonly style="background:var(--bg-alt);" />
+                        </div>
+                        <div class="field">
+                          <label for="sec-email-otp">6-Digit OTP Sent to New Email *</label>
+                          <input id="sec-email-otp" class="input mono" type="text" name="otp" inputmode="numeric" maxlength="8" required placeholder="Enter 6-digit OTP" style="letter-spacing:0.18em;font-weight:700;" />
+                        </div>
+                        <div class="flex gap-2 wrap" style="margin-top:4px;">
+                          <button type="submit" class="btn btn-primary btn-sm" id="btn-sec-email-verify">✓ Verify OTP &amp; Change Email</button>
+                          <button type="button" class="btn btn-outline btn-sm" id="btn-sec-email-resend">Resend OTP</button>
+                          <button type="button" class="btn btn-ghost btn-sm" id="btn-sec-email-cancel">Cancel</button>
+                        </div>
+                      </form>`)
                 }
               </div>
 
-              <!-- Change Password Card -->
+              <!-- Change Password Card (OTP sent ONLY to existing email) -->
               <div class="card" style="padding:18px 20px;">
                 <h3 style="font-family:var(--font-display);margin:0 0 4px;font-size:1.06rem;">🔑 Change Owner Password</h3>
-                <p class="xs muted" style="margin:0 0 12px;">We send a 6-digit OTP code to <strong>${Store.esc(curEmail)}</strong> to confirm it's you before updating your password.</p>
+                <p class="xs muted" style="margin:0 0 12px;">OTP is sent to your existing email <strong>${Store.esc(curEmail)}</strong> only before updating your password.</p>
 
                 ${ui.secPwErr ? `<div class="alerts-banner" style="margin:0 0 10px;padding:8px 10px;"><span class="xs fw-600" style="color:var(--danger);">${Store.esc(ui.secPwErr)}</span></div>` : ''}
                 ${ui.secPwMsg ? `<div class="card" style="margin:0 0 10px;padding:8px 10px;background:var(--sage-soft);border-color:#9ec9b4;"><span class="xs fw-600" style="color:var(--sage);">${Store.esc(ui.secPwMsg)}</span></div>` : ''}
@@ -713,7 +742,7 @@
               </div>
             </div>
             <p class="xs muted" style="margin:10px 0 0;">
-              💡 OTP codes are sent by Supabase Auth. If an email contains a link instead of a 6-digit code, include <code class="mono">{{ .Token }}</code> inside the <strong>Change Email Address</strong> and <strong>Reauthentication</strong> email templates in Supabase Dashboard → Authentication → Emails.
+              💡 OTP codes are sent by Supabase Auth. If an email contains a link instead of a 6-digit code, include <code class="mono">{{ .Token }}</code> inside the <strong>Magic Link / OTP</strong>, <strong>Change Email Address</strong>, and <strong>Reauthentication</strong> templates in Supabase Dashboard → Authentication → Emails.
             </p>`
         }
       </section>
@@ -1395,7 +1424,67 @@
       });
     });
 
-    // Account Security (Change Owner Email & Password with OTP)
+    // Account Security (Step 1: Verify Previous Email OTP -> Step 2: Enter New Email -> Step 3: Verify New Email OTP)
+    const secOldSend = container.querySelector('#btn-sec-old-send');
+    if (secOldSend) {
+      secOldSend.addEventListener('click', async () => {
+        ui.secEmailErr = '';
+        ui.secEmailMsg = '';
+        try {
+          secOldSend.disabled = true;
+          secOldSend.textContent = 'Sending OTP…';
+          const sentTo = await global.CloudSync.requestCurrentEmailOtp();
+          ui.secOldOtpSent = true;
+          ui.secEmailMsg = `OTP sent to your current email ${sentTo}. Check your inbox (and spam).`;
+          App.toast(`OTP sent to ${sentTo}!`, 'sage');
+          rerender();
+        } catch (err) {
+          ui.secEmailErr = err?.message || 'Could not send OTP to current email.';
+          rerender();
+        }
+      });
+    }
+
+    const secOldVerifyForm = container.querySelector('#sec-old-verify-form');
+    if (secOldVerifyForm) {
+      secOldVerifyForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = secOldVerifyForm.querySelector('#btn-sec-old-verify');
+        const fd = new FormData(secOldVerifyForm);
+        const otp = String(fd.get('otp') || '').trim();
+        ui.secEmailErr = '';
+        try {
+          if (btn) { btn.disabled = true; btn.textContent = 'Verifying…'; }
+          await global.CloudSync.verifyCurrentEmailOtp(otp);
+          ui.secOldVerified = true;
+          ui.secEmailStep = 'enter-new';
+          ui.secEmailMsg = '✓ Current email verified! Now enter your new email address below.';
+          App.toast('Current email verified! Add your new email.', 'sage');
+          rerender();
+        } catch (err) {
+          ui.secEmailErr = err?.message || 'Invalid or expired OTP code.';
+          rerender();
+        }
+      });
+    }
+
+    const secOldResend = container.querySelector('#btn-sec-old-resend');
+    if (secOldResend) {
+      secOldResend.addEventListener('click', async () => {
+        ui.secEmailErr = '';
+        try {
+          secOldResend.disabled = true;
+          const sentTo = await global.CloudSync.requestCurrentEmailOtp();
+          ui.secEmailMsg = `New OTP resent to ${sentTo}.`;
+          App.toast('OTP resent!', 'sage');
+          rerender();
+        } catch (err) {
+          ui.secEmailErr = err?.message || 'Could not resend OTP.';
+          rerender();
+        }
+      });
+    }
+
     const secEmailSendForm = container.querySelector('#sec-email-send-form');
     if (secEmailSendForm) {
       secEmailSendForm.addEventListener('submit', async (e) => {
@@ -1409,6 +1498,7 @@
           if (btn) { btn.disabled = true; btn.textContent = 'Sending OTP…'; }
           await global.CloudSync.requestEmailChangeOtp(newEmail);
           ui.secEmailPending = newEmail;
+          ui.secEmailStep = 'verify-new';
           ui.secEmailMsg = `OTP sent to ${newEmail}. Check your inbox (and spam folder).`;
           App.toast(`OTP sent to ${newEmail}!`, 'sage');
           rerender();
@@ -1430,7 +1520,10 @@
         try {
           if (btn) { btn.disabled = true; btn.textContent = 'Verifying…'; }
           const updated = await global.CloudSync.verifyEmailChangeOtp(ui.secEmailPending, otp);
+          ui.secOldOtpSent = false;
+          ui.secOldVerified = false;
           ui.secEmailPending = '';
+          ui.secEmailStep = 'verify-old';
           ui.secEmailMsg = `✓ Email verified & updated to ${updated}!`;
           App.toast(`Owner email changed to ${updated}!`, 'sage');
           rerender();
@@ -1461,7 +1554,10 @@
     const secEmailCancel = container.querySelector('#btn-sec-email-cancel');
     if (secEmailCancel) {
       secEmailCancel.addEventListener('click', () => {
+        ui.secOldOtpSent = false;
+        ui.secOldVerified = false;
         ui.secEmailPending = '';
+        ui.secEmailStep = 'verify-old';
         ui.secEmailErr = '';
         ui.secEmailMsg = '';
         rerender();
